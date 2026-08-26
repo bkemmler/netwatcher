@@ -535,6 +535,7 @@ def create_app() -> Flask:
                 "api_token",
                 "mqtt_broker", "mqtt_port", "mqtt_username", "mqtt_password",
                 "mqtt_topic_prefix", "mqtt_discovery_prefix", "mqtt_client_id",
+                "arpwatch_path",
                 "gotify_url", "gotify_token", "web_bind_host", "web_bind_port",
                 "date_format",
                 "timezone",
@@ -543,7 +544,7 @@ def create_app() -> Flask:
             ]
             if os.environ.get("NETWATCHER_REMOTE_INTEGRATIONS", "0") == "1":
                 keys += [
-                    "arpwatch_path", "librenms_url", "librenms_token",
+                    "librenms_url", "librenms_token",
                     "librenms_timeout", "greenbone_report_url",
                     "greenbone_username", "greenbone_password", "greenbone_timeout",
                 ]
@@ -572,8 +573,8 @@ def create_app() -> Flask:
                 db.set_config(ck, checkbox(ck), DB_PATH)
             db.set_config("opnsense_enabled", checkbox("opnsense_enabled"), DB_PATH)
             db.set_config("opnsense_verify_tls", checkbox("opnsense_verify_tls"), DB_PATH)
+            db.set_config("arpwatch_enabled", checkbox("arpwatch_enabled"), DB_PATH)
             if os.environ.get("NETWATCHER_REMOTE_INTEGRATIONS", "0") == "1":
-                db.set_config("arpwatch_enabled", checkbox("arpwatch_enabled"), DB_PATH)
                 db.set_config("librenms_enabled", checkbox("librenms_enabled"), DB_PATH)
                 db.set_config("librenms_verify_tls", checkbox("librenms_verify_tls"), DB_PATH)
                 db.set_config("greenbone_enabled", checkbox("greenbone_enabled"), DB_PATH)
