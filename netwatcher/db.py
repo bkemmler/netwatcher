@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 DEFAULT_CONFIG = {
     "scan_range": "192.168.1.0/24",
@@ -50,6 +50,7 @@ DEFAULT_CONFIG = {
     "opnsense_api_secret": "",
     "opnsense_verify_tls": "1",
     "opnsense_timeout": "10",
+    "opnsense_interval_hours": "1",
     "arpwatch_enabled": "0",
     "arpwatch_path": "/var/lib/arpwatch/arp.dat",
     "librenms_enabled": "0",
@@ -155,6 +156,10 @@ _V6_MIGRATIONS = [
     "INSERT OR IGNORE INTO config(key, value) VALUES('language', 'de')",
 ]
 
+_V7_MIGRATIONS = [
+    "INSERT OR IGNORE INTO config(key, value) VALUES('opnsense_interval_hours', '1')",
+]
+
 
 def get_db_path(override: str | None = None) -> Path:
     if override:
@@ -208,12 +213,26 @@ def _migrate(conn: sqlite3.Connection, target: int) -> None:
             except sqlite3.OperationalError:
                 pass
         conn.execute("PRAGMA user_version = 6")
+        cur_ver = 6
+    if cur_ver < 7 and target >= 7:
+        for sql in _V7_MIGRATIONS:
+            try:
+                conn.execute(sql)
+            except sqlite3.OperationalError:
+                pass
+        conn.execute("PRAGMA user_version = 7")
 
 
 def init_db(db_path: str | None = None) -> Path:
     path = get_db_path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(path) as conn:
+    with sqlite3.connect(path, timeout=30.0) as conn:
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA synchronous=NORMAL")
+            conn.execute("PRAGMA busy_timeout=5000")
+        except Exception:
+            pass
         conn.executescript(_SCHEMA)
         for k, v in DEFAULT_CONFIG.items():
             conn.execute(
@@ -231,9 +250,14 @@ def connect(db_path: str | None = None) -> Iterable[sqlite3.Connection]:
     path = get_db_path(db_path)
     if not path.exists():
         init_db(str(path))
-    conn = sqlite3.connect(str(path))
+    conn = sqlite3.connect(str(path), timeout=30.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA busy_timeout=5000")
+    except Exception:
+        pass
     try:
         yield conn
         conn.commit()

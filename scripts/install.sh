@@ -71,9 +71,13 @@ uninstall() {
   systemctl disable --now netwatcher-scan.timer         2>/dev/null || true
   systemctl disable --now netwatcher-detail.timer       2>/dev/null || true
   systemctl disable --now netwatcher-history-cleanup.timer 2>/dev/null || true
+  systemctl disable --now netwatcher-opnsense.timer     2>/dev/null || true
+  systemctl disable --now netwatcher-arpwatch.timer     2>/dev/null || true
   systemctl disable --now netwatcher-scan.service       2>/dev/null || true
   systemctl disable --now netwatcher-detail.service     2>/dev/null || true
   systemctl disable --now netwatcher-history-cleanup.service 2>/dev/null || true
+  systemctl disable --now netwatcher-opnsense.service   2>/dev/null || true
+  systemctl disable --now netwatcher-arpwatch.service   2>/dev/null || true
   for f in /etc/systemd/system/netwatcher-*.service /etc/systemd/system/netwatcher-*.timer; do
     [[ -f "$f" ]] && rm -f "$f"
   done
@@ -149,6 +153,8 @@ if [[ "${1:-}" == "--update" ]]; then
   systemctl restart netwatcher-scan.timer
   systemctl restart netwatcher-detail.timer
   systemctl restart netwatcher-history-cleanup.timer
+  systemctl restart netwatcher-opnsense.timer
+  systemctl restart netwatcher-arpwatch.timer
   # Web-Service robust neu starten
   bash "$REPO_ROOT/scripts/restart-web.sh"
   log "Update abgeschlossen. Web-Unit sollte jetzt gthread verwenden."
@@ -333,13 +339,19 @@ log "Aktiviere Timer …"
 systemctl stop netwatcher-scan.timer 2>/dev/null || true
 systemctl stop netwatcher-detail.timer 2>/dev/null || true
 systemctl stop netwatcher-history-cleanup.timer 2>/dev/null || true
+systemctl stop netwatcher-opnsense.timer 2>/dev/null || true
+systemctl stop netwatcher-arpwatch.timer 2>/dev/null || true
 systemctl daemon-reload
 systemctl enable netwatcher-scan.timer
 systemctl enable netwatcher-detail.timer
 systemctl enable netwatcher-history-cleanup.timer
+systemctl enable netwatcher-opnsense.timer
+systemctl enable netwatcher-arpwatch.timer
 systemctl start netwatcher-scan.timer
 systemctl start netwatcher-detail.timer
 systemctl start netwatcher-history-cleanup.timer
+systemctl start netwatcher-opnsense.timer
+systemctl start netwatcher-arpwatch.timer
 
 # Web-Service über das dedizierte Restart-Skript starten. Das killt einen
 # evtl. noch laufenden ALTEN gunicorn-Master hart (systemctl allein schafft

@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Netwatcher OPNsense sync every hour (configurable via opnsense_interval_hours)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1h
+AccuracySec=60s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

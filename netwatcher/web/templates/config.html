@@ -152,6 +152,10 @@
         <label class="form-label">{{ t("Timeout (s)") }}</label>
         <input type="number" name="opnsense_timeout" class="form-control" value="{{ cfg.get('opnsense_timeout','10') }}">
       </div>
+      <div class="col-md-4">
+        <label class="form-label">{{ t("Intervall (Stunden)") }}</label>
+        <input type="number" name="opnsense_interval_hours" min="1" max="24" class="form-control" value="{{ cfg.get('opnsense_interval_hours','1') }}">
+      </div>
       <div class="col-md-6">
         <label class="form-label">{{ t("API-Key") }}</label>
         <input type="text" name="opnsense_api_key" class="form-control" value="{{ cfg.get('opnsense_api_key','') }}">

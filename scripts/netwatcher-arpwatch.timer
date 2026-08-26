@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Netwatcher arpwatch sync every 15 minutes (fixed)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+AccuracySec=10s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

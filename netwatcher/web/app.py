@@ -604,7 +604,7 @@ def create_app() -> Flask:
                 "date_format",
                 "timezone",
                 "opnsense_url", "opnsense_api_key", "opnsense_api_secret",
-                "opnsense_timeout",
+                "opnsense_timeout", "opnsense_interval_hours",
             ]
             if os.environ.get("NETWATCHER_REMOTE_INTEGRATIONS", "0") == "1":
                 keys += [

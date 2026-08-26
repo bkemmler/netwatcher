@@ -57,15 +57,21 @@ def cmd_cleanup_history(args: argparse.Namespace) -> None:
 
 
 def cmd_opnsense_sync(args: argparse.Namespace) -> None:
-    synced = scanner.sync_opnsense(args.db)
+    force = getattr(args, "force", False)
+    synced = scanner.sync_opnsense(args.db, force=force)
     print(f"OPNsense sync: {synced} devices synchronized.")
+
+
+def cmd_arpwatch_sync(args: argparse.Namespace) -> None:
+    count = scanner.sync_arpwatch(args.db)
+    print(f"arpwatch sync: {count} devices synchronized.")
 
 
 def cmd_profile_scan(args: argparse.Namespace) -> None:
     summary = scanner.run_profile_scan(args.profile, args.ip, args.db)
     print(
         f"{scanner.SCAN_PROFILES[args.profile]}: "
-        f"{summary['updated']} von {summary['scanned']} Geräten aktualisiert."
+        f"{summary['updated']} of {summary['scanned']} devices updated."
     )
 
 
@@ -82,7 +88,7 @@ def cmd_mqtt_sync(args: argparse.Namespace) -> None:
         print("MQTT not configured or disabled", file=sys.stderr)
         sys.exit(1)
     result = mqtt.publish_all(args.db)
-    print(f"MQTT published: {result.get('published',0)}/{result.get('total',0)} Geräte")
+    print(f"MQTT published: {result.get('published',0)}/{result.get('total',0)} devices")
 
 
 def cmd_serve(args: argparse.Namespace) -> None:
@@ -122,7 +128,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_cleanup_history)
 
     sp = sub.add_parser("opnsense-sync", help="Sync OPNsense Dnsmasq hosts")
+    sp.add_argument("--force", action="store_true", help="Force sync ignoring interval")
     sp.set_defaults(func=cmd_opnsense_sync)
+
+    sp = sub.add_parser("arpwatch-sync", help="Sync arpwatch file")
+    sp.set_defaults(func=cmd_arpwatch_sync)
 
     sp = sub.add_parser("profile-scan", help="Run nmap scan profile")
     sp.add_argument("--profile", choices=sorted(scanner.SCAN_PROFILES), default="detail")

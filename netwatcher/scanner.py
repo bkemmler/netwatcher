@@ -716,38 +716,41 @@ def run_detail_scan_for_all(db_path: str | None = None) -> dict[str, Any]:
             )
         updated += 1
 
-    # --- OPNsense sync ---
-    opnsense_enabled = cfg.get("opnsense_enabled", "0") == "1"
-    if opnsense_enabled:
-        try:
-            from . import opnsense as opn
-            url = cfg.get("opnsense_url", "").strip()
-            key = cfg.get("opnsense_api_key", "").strip()
-            secret = cfg.get("opnsense_api_secret", "").strip()
-            if url and key and secret:
-                verify = cfg.get("opnsense_verify_tls", "1") == "1"
-                tout = float(cfg.get("opnsense_timeout", "10") or "10")
-                _sync_opnsense_data(url, key, secret, verify, tout, now, db_path)
-                scanned += 1
-        except Exception:
-            pass
-
-    external = sync_external_integrations(db_path)
     try:
         from . import mqtt as _mqtt2
         if _mqtt2.is_configured(db_path):
             _mqtt2.publish_all(db_path)
     except Exception:
         pass
-    return {"scanned": scanned, "updated": updated, "external": external,
+    return {"scanned": scanned, "updated": updated, "external": {},
             "timestamp": now}
 
 
-def sync_opnsense(db_path: str | None = None) -> int:
+def _should_sync_opnsense(cfg: dict[str, str]) -> bool:
+    try:
+        interval = int(cfg.get("opnsense_interval_hours", "1") or 1)
+    except ValueError:
+        interval = 1
+    if interval <= 0:
+        return True
+    last = cfg.get("opnsense_last_sync", "")
+    if not last:
+        return True
+    try:
+        last_dt = datetime.fromisoformat(last.replace("Z", "+00:00"))
+        last_dt = last_dt.replace(tzinfo=timezone.utc) if last_dt.tzinfo is None else last_dt
+        return datetime.now(timezone.utc) - last_dt >= timedelta(hours=interval)
+    except Exception:
+        return True
+
+
+def sync_opnsense(db_path: str | None = None, force: bool = False) -> int:
     """Fetch OPNsense hosts and fill missing device data. Returns count of synced devices."""
     cfg = db.get_config(db_path)
     enabled = cfg.get("opnsense_enabled", "0") == "1"
     if not enabled:
+        return 0
+    if not force and not _should_sync_opnsense(cfg):
         return 0
     url = cfg.get("opnsense_url", "").strip()
     key = cfg.get("opnsense_api_key", "").strip()
@@ -757,7 +760,32 @@ def sync_opnsense(db_path: str | None = None) -> int:
     verify = cfg.get("opnsense_verify_tls", "1") == "1"
     tout = float(cfg.get("opnsense_timeout", "10") or "10")
     now = now_iso()
-    return _sync_opnsense_data(url, key, secret, verify, tout, now, db_path)
+    synced = _sync_opnsense_data(url, key, secret, verify, tout, now, db_path)
+    # store global last sync for throttling
+    try:
+        db.set_config("opnsense_last_sync", now, db_path)
+    except Exception:
+        pass
+    return synced
+
+
+def sync_arpwatch(db_path: str | None = None) -> int:
+    """Sync only arpwatch file (no LibreNMS/Greenbone). Returns count of updated devices."""
+    from . import integrations
+    cfg = db.get_config(db_path)
+    if cfg.get("arpwatch_enabled", "0") != "1":
+        return 0
+    path = cfg.get("arpwatch_path", "").strip() or "/var/lib/arpwatch/arp.dat"
+    devices = db.all_devices(db_path)
+    by_mac = {d["mac"]: d for d in devices if d.get("mac")}
+    now = now_iso()
+    count = 0
+    for mac, data in integrations.read_arpwatch(path).items():
+        device = by_mac.get(mac)
+        if device:
+            db.update_device_external(device["id"], integrations.encode({"arpwatch": data}), now, db_path)
+            count += 1
+    return count
 
 
 def sync_external_integrations(db_path: str | None = None) -> dict[str, int]:
