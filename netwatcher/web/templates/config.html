@@ -8,8 +8,9 @@
     <div class="card-header">ARP-Scan</div>
     <div class="card-body row g-3">
       <div class="col-md-6">
-        <label class="form-label">IP-Bereich (CIDR)</label>
-        <input type="text" name="scan_range" class="form-control" value="{{ cfg.scan_range }}">
+        <label class="form-label">IP-Bereiche (CIDR, mehrere mit Komma)</label>
+        <input type="text" name="scan_range" class="form-control" placeholder="192.168.1.0/24, 10.0.0.0/24" value="{{ cfg.scan_range }}">
+        <div class="form-text">Mehrere Bereiche mit Komma trennen (für VLANs).</div>
       </div>
       <div class="col-md-4">
         <label class="form-label">Interface (leer = auto)</label>
@@ -184,6 +185,19 @@
         <input class="form-check-input" type="checkbox" name="notify_on_new" value="1" id="non" {% if cfg.notify_on_new == '1' %}checked{% endif %}>
         <label class="form-check-label" for="non">Benachrichtigung bei neuen Geräten senden</label>
       </div>
+      <div class="col-12 form-check">
+        <input class="form-check-input" type="checkbox" name="notify_on_offline" value="1" id="nof" {% if cfg.get('notify_on_offline','0') == '1' %}checked{% endif %}>
+        <label class="form-check-label" for="nof">Benachrichtigung wenn Gerät offline ist</label>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Offline-Schwelle (Stunden)</label>
+        <input type="number" name="offline_threshold_hours" class="form-control" min="1" value="{{ cfg.get('offline_threshold_hours','24') }}">
+        <div class="form-text">Gerät gilt als offline wenn länger nicht gesehen.</div>
+      </div>
+      <div class="col-12 form-check">
+        <input class="form-check-input" type="checkbox" name="notify_on_port_change" value="1" id="npc" {% if cfg.get('notify_on_port_change','0') == '1' %}checked{% endif %}>
+        <label class="form-check-label" for="npc">Benachrichtigung bei neuen offenen Ports</label>
+      </div>
       <div class="col-12">
         <button class="btn btn-outline-secondary btn-sm" name="test_gotify" value="1">Test-Nachricht senden</button>
       </div>
@@ -215,6 +229,67 @@
             <option value="{{ tz }}" {% if cfg.get('timezone','Europe/Berlin') == tz %}selected{% endif %}>{{ tz }}</option>
           {% endfor %}
         </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header">REST API</div>
+    <div class="card-body row g-3">
+      <div class="col-12 form-check">
+        <input class="form-check-input" type="checkbox" name="api_enabled" value="1" id="api_en" {% if cfg.get('api_enabled','0') == '1' %}checked{% endif %}>
+        <label class="form-check-label" for="api_en">REST API aktivieren</label>
+      </div>
+      <div class="col-md-8">
+        <label class="form-label">API Token</label>
+        <input type="text" name="api_token" class="form-control" value="{{ cfg.get('api_token','') }}" placeholder="wird bei Generierung gefüllt">
+        <div class="form-text">Header: <code>X-API-Token: &lt;token&gt;</code> oder <code>Authorization: Bearer &lt;token&gt;</code>. Endpoints: <code>/api/v1/devices</code>, <code>/api/v1/devices/&lt;id&gt;</code>, <code>/api/v1/stats</code></div>
+      </div>
+      <div class="col-md-4 align-self-end">
+        <button class="btn btn-outline-secondary btn-sm" name="generate_api_token" value="1">Neues Token generieren</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header">MQTT / Home Assistant</div>
+    <div class="card-body row g-3">
+      <div class="col-12 form-check">
+        <input class="form-check-input" type="checkbox" name="mqtt_enabled" value="1" id="mqtt_en" {% if cfg.get('mqtt_enabled','0') == '1' %}checked{% endif %}>
+        <label class="form-check-label" for="mqtt_en">MQTT Publishing aktivieren</label>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Broker Host</label>
+        <input type="text" name="mqtt_broker" class="form-control" placeholder="192.168.1.10" value="{{ cfg.get('mqtt_broker','') }}">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label">Port</label>
+        <input type="number" name="mqtt_port" class="form-control" value="{{ cfg.get('mqtt_port','1883') }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Client ID</label>
+        <input type="text" name="mqtt_client_id" class="form-control" value="{{ cfg.get('mqtt_client_id','netwatcher') }}">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Benutzer (optional)</label>
+        <input type="text" name="mqtt_username" class="form-control" value="{{ cfg.get('mqtt_username','') }}">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Passwort</label>
+        <input type="password" name="mqtt_password" class="form-control" value="{{ cfg.get('mqtt_password','') }}">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Topic Prefix</label>
+        <input type="text" name="mqtt_topic_prefix" class="form-control" value="{{ cfg.get('mqtt_topic_prefix','netwatcher') }}">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Discovery Prefix</label>
+        <input type="text" name="mqtt_discovery_prefix" class="form-control" value="{{ cfg.get('mqtt_discovery_prefix','homeassistant') }}">
+        <div class="form-text">HA Discovery: <code>homeassistant/device_tracker/netwatcher_&lt;mac&gt;/config</code></div>
+      </div>
+      <div class="col-12">
+        <button class="btn btn-outline-secondary btn-sm" formaction="{{ url_for('mqtt_sync') }}" formmethod="post">Jetzt an MQTT publizieren</button>
+        <button class="btn btn-outline-secondary btn-sm" formaction="{{ url_for('mqtt_test') }}" formmethod="post">Verbindung testen</button>
       </div>
     </div>
   </div>

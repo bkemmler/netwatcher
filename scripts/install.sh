@@ -122,6 +122,16 @@ if [[ "${1:-}" == "--update" ]]; then
       -cf - . | tar -C "$NETWATCHER_REPO" -xf -
     chown -R "$NETWATCHER_USER":"$NETWATCHER_USER" "$NETWATCHER_REPO"
   fi
+  # Python-Dependencies nachziehen (fehlende Libs wie paho-mqtt)
+  log "Aktualisiere Python-Dependencies …"
+  sudo -u "$NETWATCHER_USER" bash -lc "
+    export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    cd '$NETWATCHER_REPO'
+    [[ -d .venv ]] || python3 -m venv .venv
+    .venv/bin/pip install --quiet --upgrade pip
+    .venv/bin/pip install --quiet --upgrade -r requirements.txt
+  " || warn "pip install schlug fehl – Netzwerk/Proxy prüfen, Scan läuft trotzdem ohne neue Libs"
+
   # Cache-Verzeichnis
   mkdir -p "$NETWATCHER_DB_DIR/cache"
   chown -R "$NETWATCHER_USER":"$NETWATCHER_USER" "$NETWATCHER_DB_DIR"
@@ -210,7 +220,7 @@ fi
 log "Richte venv ein und installiere Python-Dependencies …"
 sudo -u "$NETWATCHER_USER" bash -lc "
   export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-  cd '$NETWATCHER_REPO' && python3 -m venv .venv && .venv/bin/pip install --quiet --upgrade pip && .venv/bin/pip install --quiet -r requirements.txt
+  cd '$NETWATCHER_REPO' && python3 -m venv .venv && .venv/bin/pip install --quiet --upgrade pip && .venv/bin/pip install --quiet --upgrade -r requirements.txt
 "
 
 # 5) Secret erzeugen (persistiert in /etc/default/netwatcher)

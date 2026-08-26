@@ -17,8 +17,8 @@
       <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">
         Spalten
       </button>
-      <ul class="dropdown-menu" id="col-selector">
-         {% for col, label in [('ip','IPv4'),('opnsense_ipv6','IPv6'),('mac','MAC'),('hostname','Hostname'),('vendor','Hersteller'),('name','Name'),('status','Status'),('notes','Notizen'),('first_seen','Erstmals gesehen'),('last_seen','Zuletzt gesehen')] %}
+       <ul class="dropdown-menu" id="col-selector">
+         {% for col, label in [('ip','IPv4'),('opnsense_ipv6','IPv6'),('mac','MAC'),('hostname','Hostname'),('vendor','Hersteller'),('name','Name'),('status','Status'),('tags','Tags'),('notes','Notizen'),('first_seen','Erstmals gesehen'),('last_seen','Zuletzt gesehen')] %}
         <li>
           <label class="dropdown-item d-flex align-items-center gap-2">
             <input type="checkbox" data-col="{{ col }}"> {{ label }}
@@ -32,12 +32,58 @@
   </div>
 </div>
 
-<form method="get" class="row g-2 mb-2">
-  <div class="col-md-3">
-    <input type="text" name="q" class="form-control form-control-sm" placeholder="Suche (IPv4, MAC, Name, Hersteller)" value="{{ search }}">
+{% if stats is defined %}
+<div class="row g-2 mb-3">
+  <div class="col-6 col-md-2">
+    <a href="{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', sort=sort, dir=dir, page=1, page_size=page_size) }}" class="card text-center h-100 text-decoration-none {% if not status_filter %}border-primary bg-primary bg-opacity-10 shadow{% endif %}" title="Alle Filter zurücksetzen">
+      <div class="card-body py-2"><div class="h5 mb-0">{{ stats.total_global }}</div><small class="text-muted">Gesamt (Alle)</small></div>
+    </a>
   </div>
-  <div class="col-md-3">
-    <input type="text" name="vendor" class="form-control form-control-sm" placeholder="Hersteller" value="{{ vendor_filter }}">
+  <div class="col-6 col-md-2">
+    <a href="{% if status_filter=='known' %}{{ url_for('devices', q=search, vendor=vendor_filter, tag=tag_filter or '', sort=sort, dir=dir, page=1, page_size=page_size) }}{% else %}{{ url_for('devices', q=search, vendor=vendor_filter, tag=tag_filter or '', filter='known', sort=sort, dir=dir, page=1, page_size=page_size) }}{% endif %}" class="card text-center h-100 text-decoration-none border-success {% if status_filter=='known' %}bg-success bg-opacity-25 shadow{% endif %}">
+      <div class="card-body py-2"><div class="h5 mb-0 text-success">{{ stats.known }}</div><small class="text-muted">Bekannt</small></div>
+    </a>
+  </div>
+  <div class="col-6 col-md-2">
+    <a href="{% if status_filter=='unknown' %}{{ url_for('devices', q=search, vendor=vendor_filter, tag=tag_filter or '', sort=sort, dir=dir, page=1, page_size=page_size) }}{% else %}{{ url_for('devices', q=search, vendor=vendor_filter, tag=tag_filter or '', filter='unknown', sort=sort, dir=dir, page=1, page_size=page_size) }}{% endif %}" class="card text-center h-100 text-decoration-none border-warning {% if status_filter=='unknown' %}bg-warning bg-opacity-25 shadow{% endif %}">
+      <div class="card-body py-2"><div class="h5 mb-0 text-warning">{{ stats.unknown }}</div><small class="text-muted">Unbekannt</small></div>
+    </a>
+  </div>
+  <div class="col-6 col-md-2">
+    <a href="{% if status_filter=='offline' %}{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', sort=sort, dir=dir, page=1, page_size=page_size) }}{% else %}{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', filter='offline', sort=sort, dir=dir, page=1, page_size=page_size) }}{% endif %}" class="card text-center h-100 text-decoration-none {% if status_filter=='offline' %}bg-danger bg-opacity-25 shadow border-danger{% elif stats.stale>0 %}border-danger{% endif %}">
+      <div class="card-body py-2"><div class="h5 mb-0 {% if status_filter=='offline' %}text-danger fw-bold{% elif stats.stale>0 %}text-danger{% endif %}">{{ stats.stale }}</div><small class="text-muted">Offline &gt;{{ stale_hours }}h</small></div>
+    </a>
+  </div>
+  <div class="col-6 col-md-2">
+    <a href="{% if status_filter=='new' %}{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', sort=sort, dir=dir, page=1, page_size=page_size) }}{% else %}{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', filter='new', sort=sort, dir=dir, page=1, page_size=page_size) }}{% endif %}" class="card text-center h-100 text-decoration-none border-info {% if status_filter=='new' %}bg-info bg-opacity-25 shadow{% endif %}">
+      <div class="card-body py-2"><div class="h5 mb-0 text-info">{{ stats.new_24h }}</div><small class="text-muted">Neu 24h</small></div>
+    </a>
+  </div>
+  <div class="col-6 col-md-2">
+    <a href="{% if status_filter=='duplicate' %}{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', sort=sort, dir=dir, page=1, page_size=page_size) }}{% else %}{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', filter='duplicate', sort=sort, dir=dir, page=1, page_size=page_size) }}{% endif %}" class="card text-center h-100 text-decoration-none {% if status_filter=='duplicate' %}bg-warning bg-opacity-25 shadow border-warning{% elif stats.duplicate_ips>0 %}border-warning{% endif %}">
+      <div class="card-body py-2"><div class="h5 mb-0 {% if status_filter=='duplicate' %}text-warning fw-bold{% elif stats.duplicate_ips>0 %}text-warning{% endif %}">{{ stats.duplicate_ips }}</div><small class="text-muted">Doppelte IPs</small></div>
+    </a>
+  </div>
+</div>
+{% endif %}
+
+<form method="get" class="row g-2 mb-2">
+  <div class="col-md-2">
+    <input type="text" name="q" class="form-control form-control-sm" placeholder="Suche / CIDR (10.0.0.0/24)" value="{{ search }}">
+  </div>
+  <div class="col-md-2">
+    <input type="text" name="vendor" list="vendorList" class="form-control form-control-sm" placeholder="Hersteller" value="{{ vendor_filter }}">
+    <datalist id="vendorList">
+      {% for v in vendors_list or [] %}<option value="{{ v.vendor }}">{% endfor %}
+    </datalist>
+  </div>
+  <div class="col-md-2">
+    <select name="tag" class="form-select form-select-sm">
+      <option value="">alle Tags</option>
+      {% for t in all_tags or [] %}
+      <option value="{{ t.name }}" {% if tag_filter == t.name %}selected{% endif %}>{{ t.name }} ({{ t.device_count }})</option>
+      {% endfor %}
+    </select>
   </div>
   <div class="col-md-2">
     <select name="known" class="form-select form-select-sm">
@@ -70,7 +116,7 @@
 <nav><ul class="pagination pagination-sm mb-0">
   {% for p in range(1, pages + 1) %}
     <li class="page-item {% if p == page %}active{% endif %}">
-      <a class="page-link" href="{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, sort=sort, dir=dir, page=p, page_size=page_size) }}">{{ p }}</a>
+      <a class="page-link" href="{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', filter=status_filter or '', sort=sort, dir=dir, page=p, page_size=page_size) }}">{{ p }}</a>
     </li>
   {% endfor %}
 </ul></nav>
@@ -99,6 +145,8 @@
   <input type="hidden" name="q" value="{{ search }}">
   <input type="hidden" name="known" value="{{ known_filter }}">
   <input type="hidden" name="vendor" value="{{ vendor_filter }}">
+  <input type="hidden" name="tag" value="{{ tag_filter or '' }}">
+  <input type="hidden" name="filter" value="{{ status_filter or '' }}">
   <input type="hidden" name="sort" value="{{ sort }}">
   <input type="hidden" name="dir" value="{{ dir }}">
   <input type="hidden" name="page" value="{{ page }}">
@@ -115,6 +163,7 @@
           <th data-col="vendor">Hersteller</th>
           <th data-col="name">Name</th>
           <th data-col="status">Status</th>
+          <th data-col="tags">Tags</th>
           <th data-col="notes">Notizen</th>
           <th data-col="first_seen">Erstmals gesehen</th>
           <th data-col="last_seen">Zuletzt gesehen</th>
@@ -150,6 +199,10 @@
               <input type="hidden" name="known_{{ d.id }}" value="0">
             </span>
           </td>
+          <td data-col="tags">
+            <span class="view-mode">{% for t in d.tags or [] %}<span class="badge bg-info me-1">{{ t }}</span>{% else %}—{% endfor %}</span>
+            <input type="text" class="form-control form-control-sm edit-mode" hidden name="tags_{{ d.id }}" value="{{ (d.tags or []) | join(', ') }}" placeholder="iot, gast">
+          </td>
           <td data-col="notes">
             <span class="view-mode notes-cell">{{ d.notes or '—' }}</span>
             <textarea class="form-control form-control-sm edit-mode" hidden name="notes_{{ d.id }}" rows="2">{{ d.notes or '' }}</textarea>
@@ -158,7 +211,7 @@
           <td data-col="last_seen"><small>{{ format_date(d.last_seen) }}</small></td>
         </tr>
         {% else %}
-        <tr><td colspan="10" class="text-center text-muted">Keine Geräte gefunden.</td></tr>
+        <tr><td colspan="11" class="text-center text-muted">Keine Geräte gefunden.</td></tr>
         {% endfor %}
       </tbody>
     </table>

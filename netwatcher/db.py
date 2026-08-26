@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 DEFAULT_CONFIG = {
     "scan_range": "192.168.1.0/24",
@@ -23,6 +23,19 @@ DEFAULT_CONFIG = {
     "detail_upnp_enabled": "1",
     "detail_smb_enabled": "1",
     "notify_on_new": "1",
+    "notify_on_offline": "0",
+    "offline_threshold_hours": "24",
+    "notify_on_port_change": "0",
+    "api_enabled": "0",
+    "api_token": "",
+    "mqtt_enabled": "0",
+    "mqtt_broker": "",
+    "mqtt_port": "1883",
+    "mqtt_username": "",
+    "mqtt_password": "",
+    "mqtt_topic_prefix": "netwatcher",
+    "mqtt_discovery_prefix": "homeassistant",
+    "mqtt_client_id": "netwatcher",
     "gotify_url": "",
     "gotify_token": "",
     "web_bind_host": "0.0.0.0",
@@ -130,6 +143,13 @@ _V4_MIGRATIONS = [
     "ALTER TABLE devices ADD COLUMN external_last_sync TEXT",
 ]
 
+_V5_MIGRATIONS = [
+    "CREATE TABLE IF NOT EXISTS tags (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS device_tags (device_id INTEGER REFERENCES devices(id) ON DELETE CASCADE, tag_id INTEGER REFERENCES tags(id) ON DELETE CASCADE, UNIQUE(device_id, tag_id))",
+    "CREATE INDEX IF NOT EXISTS idx_device_tags_device ON device_tags(device_id)",
+    "CREATE INDEX IF NOT EXISTS idx_device_tags_tag ON device_tags(tag_id)",
+]
+
 
 def get_db_path(override: str | None = None) -> Path:
     if override:
@@ -167,6 +187,14 @@ def _migrate(conn: sqlite3.Connection, target: int) -> None:
             except sqlite3.OperationalError:
                 pass
         conn.execute("PRAGMA user_version = 4")
+        cur_ver = 4
+    if cur_ver < 5 and target >= 5:
+        for sql in _V5_MIGRATIONS:
+            try:
+                conn.execute(sql)
+            except sqlite3.OperationalError:
+                pass
+        conn.execute("PRAGMA user_version = 5")
 
 
 def init_db(db_path: str | None = None) -> Path:
@@ -402,6 +430,11 @@ def list_devices(
     search: str | None = None,
     known_only: bool | None = None,
     vendor_filter: str | None = None,
+    tag_filter: str | None = None,
+    stale_only: bool = False,
+    new_only: bool = False,
+    duplicate_only: bool = False,
+    stale_hours: int | None = None,
     sort: str = "last_seen",
     sort_dir: str = "desc",
     page: int = 1,
@@ -421,9 +454,21 @@ def list_devices(
         sort = "last_seen"
     sort_dir = "desc" if sort_dir.lower() != "asc" else "asc"
 
+    cidr_network = None
+    if search and "/" in search:
+        try:
+            cidr_network = ipaddress.ip_network(search.strip(), strict=False)
+            # if parse succeeds and is not single host /32, treat as CIDR filter
+            if cidr_network.prefixlen == 32 and str(cidr_network.network_address) == search.strip():
+                cidr_network = None
+            else:
+                # CIDR mode: don't use LIKE, filter later in python
+                pass
+        except ValueError:
+            cidr_network = None
     where = []
     params: list[Any] = []
-    if search:
+    if search and cidr_network is None:
         where.append(
             "(mac LIKE ? OR ip_last LIKE ? OR hostname LIKE ? OR vendor LIKE ? "
             "OR name LIKE ?)"
@@ -440,9 +485,82 @@ def list_devices(
         else:
             where.append("vendor = ?")
             params.append(vendor_filter)
+    if tag_filter:
+        where.append(
+            "EXISTS (SELECT 1 FROM device_tags JOIN tags ON tags.id=device_tags.tag_id "
+            "WHERE device_tags.device_id=devices.id AND tags.name=?)"
+        )
+        params.append(tag_filter.lower())
+    if stale_only:
+        hours = stale_hours
+        if hours is None:
+            try:
+                cfg_tmp = get_config(db_path)
+                hours = int(cfg_tmp.get("offline_threshold_hours", "24") or 24)
+            except Exception:
+                hours = 24
+        from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+        cutoff = (_dt.now(_tz.utc) - _td(hours=hours)).isoformat(timespec="seconds")
+        where.append("last_seen < ?")
+        params.append(cutoff)
+    if new_only:
+        from datetime import datetime as _dt2, timedelta as _td2, timezone as _tz2
+        cutoff_new = (_dt2.now(_tz2.utc) - _td2(hours=24)).isoformat(timespec="seconds")
+        where.append("first_seen >= ?")
+        params.append(cutoff_new)
+    if duplicate_only:
+        where.append("ip_last IN (SELECT ip_last FROM devices GROUP BY ip_last HAVING COUNT(*) > 1)")
     clause = (" WHERE " + " AND ".join(where)) if where else ""
 
     with connect(db_path) as conn:
+        # CIDR search: fetch all matching other filters, then python-filter by network
+        if cidr_network is not None:
+            all_rows = [dict(r) for r in conn.execute(f"SELECT * FROM devices{clause}", params).fetchall()]
+            filtered = []
+            for r in all_rows:
+                ip = r.get("ip_last", "")
+                try:
+                    if ip and ipaddress.ip_address(ip) in cidr_network:
+                        filtered.append(r)
+                except ValueError:
+                    continue
+            # sort filtered
+            if sort == "ip_last":
+                def _ip_key(row: dict[str, Any]) -> int | None:
+                    try:
+                        return int(ipaddress.IPv4Address(row.get("ip_last", "")))
+                    except Exception:
+                        return None
+                valid = [rr for rr in filtered if _ip_key(rr) is not None]
+                invalid = [rr for rr in filtered if _ip_key(rr) is None]
+                valid.sort(key=lambda row: _ip_key(row), reverse=sort_dir == "desc")
+                filtered = valid + invalid
+            else:
+                reverse = sort_dir == "desc"
+                try:
+                    filtered.sort(key=lambda row: (row.get(sort) or ""), reverse=reverse)
+                except Exception:
+                    pass
+            total = len(filtered)
+            offset = (page - 1) * page_size
+            page_rows = filtered[offset:offset + page_size]
+            if page_rows:
+                ids = [r["id"] for r in page_rows]
+                ph = ",".join("?" * len(ids))
+                tag_rows = conn.execute(
+                    f"SELECT device_tags.device_id, tags.name FROM tags JOIN device_tags ON tags.id=device_tags.tag_id WHERE device_tags.device_id IN ({ph}) ORDER BY tags.name",
+                    ids,
+                ).fetchall()
+                tag_map: dict[int, list[str]] = {i: [] for i in ids}
+                for tr in tag_rows:
+                    tag_map[tr["device_id"]].append(tr["name"])
+                for r in page_rows:
+                    r["tags"] = tag_map.get(r["id"], [])
+            else:
+                for r in page_rows:
+                    r["tags"] = []
+            return page_rows, total
+
         total = conn.execute(
             f"SELECT COUNT(*) AS c FROM devices{clause}", params
         ).fetchone()["c"]
@@ -462,15 +580,41 @@ def list_devices(
             valid.sort(key=lambda row: ip_key(row), reverse=sort_dir == "desc")
             ordered = valid + invalid
             offset = (page - 1) * page_size
-            return ordered[offset:offset + page_size], total
+            page_rows = ordered[offset:offset + page_size]
+            # attach tags
+            if page_rows:
+                ids = [r["id"] for r in page_rows]
+                ph = ",".join("?" * len(ids))
+                tag_rows = conn.execute(
+                    f"SELECT device_tags.device_id, tags.name FROM tags JOIN device_tags ON tags.id=device_tags.tag_id WHERE device_tags.device_id IN ({ph}) ORDER BY tags.name",
+                    ids,
+                ).fetchall()
+                tag_map: dict[int, list[str]] = {i: [] for i in ids}
+                for tr in tag_rows:
+                    tag_map[tr["device_id"]].append(tr["name"])
+                for r in page_rows:
+                    r["tags"] = tag_map.get(r["id"], [])
+            return page_rows, total
 
         offset = (page - 1) * page_size
-        rows = conn.execute(
+        rows = [dict(r) for r in conn.execute(
             f"SELECT * FROM devices{clause} ORDER BY {sort} {sort_dir} "
             f"LIMIT ? OFFSET ?",
             params + [page_size, offset],
-        ).fetchall()
-    return [dict(r) for r in rows], total
+        ).fetchall()]
+        if rows:
+            ids = [r["id"] for r in rows]
+            ph = ",".join("?" * len(ids))
+            tag_rows = conn.execute(
+                f"SELECT device_tags.device_id, tags.name FROM tags JOIN device_tags ON tags.id=device_tags.tag_id WHERE device_tags.device_id IN ({ph}) ORDER BY tags.name",
+                ids,
+            ).fetchall()
+            tag_map: dict[int, list[str]] = {i: [] for i in ids}
+            for tr in tag_rows:
+                tag_map[tr["device_id"]].append(tr["name"])
+            for r in rows:
+                r["tags"] = tag_map.get(r["id"], [])
+    return rows, total
 
 
 def list_manufacturers(
@@ -505,7 +649,15 @@ def get_device(
 ) -> dict[str, Any] | None:
     with connect(db_path) as conn:
         row = conn.execute("SELECT * FROM devices WHERE id=?", (device_id,)).fetchone()
-    return dict(row) if row else None
+        if not row:
+            return None
+        d = dict(row)
+        tag_rows = conn.execute(
+            "SELECT tags.name FROM tags JOIN device_tags ON tags.id=device_tags.tag_id WHERE device_tags.device_id=? ORDER BY tags.name",
+            (device_id,),
+        ).fetchall()
+        d["tags"] = [r["name"] for r in tag_rows]
+        return d
 
 
 def device_history(
@@ -588,3 +740,60 @@ def devices_by_macs(macs: list[str], db_path: str | None = None) -> dict[str, di
             f"SELECT * FROM devices WHERE mac IN ({placeholders})", macs
         ).fetchall()
     return {r["mac"]: dict(r) for r in rows}
+
+
+# --- tags ---
+
+
+def _normalize_tag(name: str) -> str | None:
+    n = name.strip().lower()
+    if not n or len(n) > 32:
+        return None
+    # allow alphanumeric, dash, underscore
+    import re
+    if not re.match(r"^[a-z0-9_\-]+$", n):
+        return None
+    return n
+
+
+def list_tags(db_path: str | None = None) -> list[dict[str, Any]]:
+    with connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT tags.id, tags.name, COUNT(device_tags.device_id) AS device_count "
+            "FROM tags LEFT JOIN device_tags ON tags.id=device_tags.tag_id "
+            "GROUP BY tags.id ORDER BY tags.name ASC"
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_device_tags(device_id: int, db_path: str | None = None) -> list[str]:
+    with connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT tags.name FROM tags JOIN device_tags ON tags.id=device_tags.tag_id "
+            "WHERE device_tags.device_id=? ORDER BY tags.name ASC",
+            (device_id,),
+        ).fetchall()
+    return [r["name"] for r in rows]
+
+
+def set_device_tags(device_id: int, tag_names: list[str], db_path: str | None = None) -> None:
+    normalized: list[str] = []
+    for t in tag_names:
+        n = _normalize_tag(t)
+        if n and n not in normalized:
+            normalized.append(n)
+    with connect(db_path) as conn:
+        # ensure tags exist
+        for n in normalized:
+            conn.execute("INSERT OR IGNORE INTO tags(name) VALUES(?)", (n,))
+        # clear old tags for device
+        conn.execute("DELETE FROM device_tags WHERE device_id=?", (device_id,))
+        for n in normalized:
+            row = conn.execute("SELECT id FROM tags WHERE name=?", (n,)).fetchone()
+            if row:
+                conn.execute(
+                    "INSERT OR IGNORE INTO device_tags(device_id, tag_id) VALUES(?,?)",
+                    (device_id, row["id"]),
+                )
+        # cleanup orphan tags
+        conn.execute("DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM device_tags)")

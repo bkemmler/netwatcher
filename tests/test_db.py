@@ -59,7 +59,7 @@ def test_migration_v1_to_v2(tmp_db):
         assert "dns_name" in cols
         assert "opnsense_hostname" in cols
         ver = conn.execute("PRAGMA user_version").fetchone()[0]
-        assert ver == 4
+        assert ver == db.SCHEMA_VERSION
 
 
 def test_migration_v2_to_v3(tmp_db):
@@ -81,7 +81,7 @@ def test_migration_v2_to_v3(tmp_db):
         cols = {r[1] for r in conn.execute("PRAGMA table_info(devices)")}
         assert "opnsense_hostname" in cols
         ver = conn.execute("PRAGMA user_version").fetchone()[0]
-        assert ver == 4
+        assert ver == db.SCHEMA_VERSION
 
 
 def test_schema_v4_external_columns(tmp_db):

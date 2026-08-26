@@ -4,6 +4,7 @@
 <a href="{{ url_for('devices') }}" class="btn btn-link btn-sm ps-0">&larr; Zurück</a>
 <h3 class="mb-3">{{ device.mac }}
   {% if device.known %}<span class="badge bg-success">bekannt</span>{% else %}<span class="badge bg-danger">unbekannt</span>{% endif %}
+  {% for t in device.tags or [] %}<span class="badge bg-info ms-1">{{ t }}</span>{% endfor %}
 </h3>
 
 <div class="row g-4">
@@ -40,6 +41,13 @@
           <div class="form-check mb-3">
             <input class="form-check-input" type="checkbox" name="known" value="1" id="known" {% if device.known %}checked{% endif %}>
             <label class="form-check-label" for="known">als bekannt markieren</label>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Tags (komma-getrennt, z.B. iot, gast, infra)</label>
+            <input type="text" name="tags" class="form-control" value="{{ (device.tags or []) | join(', ') }}" placeholder="iot, server">
+            {% if all_tags %}
+            <div class="form-text">Vorhandene Tags: {% for t in all_tags %}<span class="badge bg-secondary me-1">{{ t.name }} ({{ t.device_count }})</span>{% endfor %}</div>
+            {% endif %}
           </div>
           <button class="btn btn-primary">Speichern</button>
         </form>
@@ -156,12 +164,31 @@
 {% endif %}
 
 <h5 class="mt-4">Verlauf</h5>
+{% if chart_data %}
+<div class="card mb-3">
+  <div class="card-body">
+    <canvas id="historyChart" height="80"></canvas>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+const raw = {{ chart_data | tojson }};
+const labels = raw.map(r => r.ts.slice(0,16).replace('T',' '));
+const typeMap = {arp:1, detail:2, offline:0};
+const data = raw.map(r => typeMap[r.type] ?? 1);
+new Chart(document.getElementById('historyChart'), {
+  type: 'line',
+  data: {labels: labels, datasets: [{label: 'Scan Events', data: data, stepped:true, borderColor:'#0d6efd', backgroundColor:'rgba(13,110,253,0.1)', fill:true, pointRadius:3}]},
+  options: {responsive:true, plugins:{legend:{display:false}}, scales:{y:{min:0, max:2, ticks:{callback:v=>['offline','arp','detail'][v]||v}}, x:{ticks:{maxTicksLimit:8, maxRotation:45}}}}
+});
+</script>
+{% endif %}
 <div class="table-responsive">
   <table class="table table-sm">
     <thead><tr><th>Zeit</th><th>Typ</th><th>IP</th></tr></thead>
     <tbody>
       {% for h in history %}
-      <tr><td><small>{{ format_date(h.ts) }}</small></td><td>{{ {'arp':'ARP-Scan','detail':'Detailscan','profile:quick':'Schnellscan','profile:detail':'Detailscan','profile:full':'Vollscan'}.get(h.scan_type, h.scan_type) }}</td><td><code>{{ h.ip or '—' }}</code></td></tr>
+      <tr><td><small>{{ format_date(h.ts) }}</small></td><td>{{ {'arp':'ARP-Scan','detail':'Detailscan','profile:quick':'Schnellscan','profile:detail':'Detailscan','profile:full':'Vollscan','offline':'Offline'}.get(h.scan_type, h.scan_type) }}</td><td><code>{{ h.ip or '—' }}</code></td></tr>
       {% else %}
       <tr><td colspan="3" class="text-muted text-center">keine Einträge</td></tr>
       {% endfor %}

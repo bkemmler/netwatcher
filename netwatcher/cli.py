@@ -76,6 +76,15 @@ def cmd_integrations_sync(args: argparse.Namespace) -> None:
     ))
 
 
+def cmd_mqtt_sync(args: argparse.Namespace) -> None:
+    from . import mqtt
+    if not mqtt.is_configured(args.db):
+        print("MQTT nicht konfiguriert oder deaktiviert", file=sys.stderr)
+        sys.exit(1)
+    result = mqtt.publish_all(args.db)
+    print(f"MQTT publiziert: {result.get('published',0)}/{result.get('total',0)} Geräte")
+
+
 def cmd_serve(args: argparse.Namespace) -> None:
     """Run development server (use gunicorn in production)."""
     from .web.app import create_app
@@ -122,6 +131,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("integrations-sync", help="arpwatch, LibreNMS und Greenbone synchronisieren")
     sp.set_defaults(func=cmd_integrations_sync)
+
+    sp = sub.add_parser("mqtt-sync", help="Alle Geräte an MQTT publizieren (Home Assistant)")
+    sp.set_defaults(func=cmd_mqtt_sync)
 
     sp = sub.add_parser("serve", help="Flask dev-server starten")
     sp.add_argument("--host", default=None)

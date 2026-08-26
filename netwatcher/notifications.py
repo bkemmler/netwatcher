@@ -68,3 +68,50 @@ def notify_new_device(
         priority=5,
         db_path=db_path,
     )
+
+
+def notify_offline_device(
+    device_id: int,
+    ip: str,
+    mac: str,
+    vendor: str | None,
+    last_seen: str | None,
+    threshold_hours: int,
+    db_path: str | None = None,
+) -> bool:
+    vendor_txt = vendor or "unbekannt"
+    msg = (
+        f"Gerät ist offline (seit >{threshold_hours}h nicht gesehen):\n\n"
+        f"IP: {ip}\n"
+        f"MAC: {mac}\n"
+        f"Hersteller: {vendor_txt}\n"
+        f"Zuletzt gesehen: {last_seen or 'unbekannt'}\n"
+    )
+    return send(
+        title="Netwatcher – Gerät offline",
+        message=msg,
+        priority=6,
+        db_path=db_path,
+    )
+
+
+def notify_port_change(
+    device_id: int,
+    ip: str,
+    mac: str,
+    new_ports: list[dict[str, Any]],
+    db_path: str | None = None,
+) -> bool:
+    ports_txt = ", ".join(f"{p.get('port')}/{p.get('proto','tcp')} ({p.get('service') or '?'})" for p in new_ports)
+    msg = (
+        f"Neue offene Ports erkannt:\n\n"
+        f"IP: {ip}\n"
+        f"MAC: {mac}\n"
+        f"Ports: {ports_txt}\n"
+    )
+    return send(
+        title="Netwatcher – neue Ports",
+        message=msg,
+        priority=7,
+        db_path=db_path,
+    )

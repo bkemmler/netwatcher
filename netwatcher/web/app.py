@@ -254,11 +254,26 @@ def create_app() -> Flask:
         search = request.args.get("q", "").strip() or None
         known_filter = request.args.get("known", "")
         vendor_filter = request.args.get("vendor", "").strip() or None
+        tag_filter = request.args.get("tag", "").strip() or None
+        status_filter = request.args.get("filter", "").strip()  # all,known,unknown,offline,new,duplicate
         known_only = None
         if known_filter == "1":
             known_only = True
         elif known_filter == "0":
             known_only = False
+        # status_filter overrides known for single-select cards
+        if status_filter == "known":
+            known_only = True
+        elif status_filter == "unknown":
+            known_only = False
+        stale_only = status_filter == "offline"
+        new_only = status_filter == "new"
+        duplicate_only = status_filter == "duplicate"
+        if status_filter in ("known", "unknown"):
+            # ensure other dashboard flags off
+            stale_only = False
+            new_only = False
+            duplicate_only = False
         sort = request.args.get("sort", "first_seen")
         dirn = request.args.get("dir", "desc")
         page = max(1, int(request.args.get("page", "1")))
@@ -269,21 +284,70 @@ def create_app() -> Flask:
         if page_size not in (20, 50, 100, 200):
             page_size = 20
 
+        # offline threshold from config
+        _cfg_tmp = db.get_config(DB_PATH)
+        try:
+            _stale_hours = int(_cfg_tmp.get("offline_threshold_hours", "24") or 24)
+        except ValueError:
+            _stale_hours = 24
         items, total = db.list_devices(
             search=search,
             known_only=known_only,
             vendor_filter=vendor_filter,
+            tag_filter=tag_filter,
+            stale_only=stale_only,
+            new_only=new_only,
+            duplicate_only=duplicate_only,
+            stale_hours=_stale_hours,
             sort=sort,
             sort_dir=dirn,
             page=page,
             page_size=page_size,
             db_path=DB_PATH,
         )
+        all_devices_list = db.all_devices(DB_PATH)
         all_ips = Counter(
-            d["ip_last"] for d in db.all_devices(DB_PATH) if d.get("ip_last")
+            d["ip_last"] for d in all_devices_list if d.get("ip_last")
         )
         duplicate_ips = {ip for ip, count in all_ips.items() if count > 1}
+        # dashboard stats (global, not filtered) – stale uses config threshold
+        from datetime import datetime, timedelta, timezone as tz
+        now_utc = datetime.now(tz.utc)
+        stale_cutoff = now_utc - timedelta(hours=_stale_hours)
+        new_cutoff = now_utc - timedelta(hours=24)
+        stale_count = 0
+        new_24h = 0
+        known_count = 0
+        for d in all_devices_list:
+            if d.get("known"):
+                known_count += 1
+            try:
+                ls = d.get("last_seen")
+                if ls:
+                    dt = datetime.fromisoformat(ls.replace("Z", "+00:00").split("+")[0].split("[")[0]).replace(tzinfo=tz.utc)
+                    if dt < stale_cutoff:
+                        stale_count += 1
+            except Exception:
+                pass
+            try:
+                fs = d.get("first_seen")
+                if fs:
+                    dt2 = datetime.fromisoformat(fs.replace("Z", "+00:00").split("+")[0].split("[")[0]).replace(tzinfo=tz.utc)
+                    if dt2 >= new_cutoff:
+                        new_24h += 1
+            except Exception:
+                pass
+        stats = {
+            "total_global": len(all_devices_list),
+            "known": known_count,
+            "unknown": len(all_devices_list) - known_count,
+            "stale": stale_count,
+            "new_24h": new_24h,
+            "duplicate_ips": len(duplicate_ips),
+        }
         pages = max(1, (total + page_size - 1) // page_size)
+        all_tags = db.list_tags(DB_PATH)
+        vendors_list = db.list_manufacturers(db_path=DB_PATH)
         return render_template(
             "devices.html",
             devices=items,
@@ -293,10 +357,16 @@ def create_app() -> Flask:
             search=search or "",
             known_filter=known_filter,
             vendor_filter=vendor_filter or "",
+            tag_filter=tag_filter or "",
+            status_filter=status_filter or "",
+            all_tags=all_tags,
+            vendors_list=vendors_list,
             sort=sort,
             dir=dirn,
             page_size=page_size,
             duplicate_ips=duplicate_ips,
+            stats=stats,
+            stale_hours=_stale_hours,
         )
 
     @app.route("/manufacturers")
@@ -324,11 +394,23 @@ def create_app() -> Flask:
             notes = request.form.get("notes") or None
             known = 1 if request.form.get("known") else 0
             db.update_device_meta(id, name, notes, known, DB_PATH)
+            tags_raw = request.form.get("tags", "")
+            tag_list = [t.strip() for t in tags_raw.split(",") if t.strip()]
+            db.set_device_tags(id, tag_list, DB_PATH)
             flash("Gerät aktualisiert", "success")
             return redirect(url_for("device_detail", id=id))
         history = db.device_history(id, db_path=DB_PATH)
+        all_tags = db.list_tags(DB_PATH)
+        # timeline data: last 50 entries sorted asc for chart
+        with db.connect(DB_PATH) as conn:
+            rows = conn.execute(
+                "SELECT ts, scan_type FROM scan_history WHERE device_id=? ORDER BY ts DESC LIMIT 50",
+                (id,),
+            ).fetchall()
+            chart_data = [{"ts": r["ts"], "type": r["scan_type"] or "arp"} for r in rows]
+            chart_data.reverse()
         return render_template(
-            "device_detail.html", device=device, history=history
+            "device_detail.html", device=device, history=history, all_tags=all_tags, chart_data=chart_data
         )
 
     @app.route("/devices/bulk-update", methods=["POST"])
@@ -340,6 +422,8 @@ def create_app() -> Flask:
                 device_ids.add(int(key.split("_", 1)[1]))
             elif key.startswith("notes_"):
                 device_ids.add(int(key.split("_", 1)[1]))
+            elif key.startswith("tags_"):
+                device_ids.add(int(key.split("_", 1)[1]))
 
         updated = 0
         for did in sorted(device_ids):
@@ -347,6 +431,10 @@ def create_app() -> Flask:
             notes = request.form.get(f"notes_{did}") or None
             known = 1 if request.form.get(f"known_{did}") == "1" else 0
             db.update_device_meta(did, name, notes, known, DB_PATH)
+            tags_raw = request.form.get(f"tags_{did}", "")
+            if f"tags_{did}" in request.form:
+                tag_list = [t.strip() for t in tags_raw.split(",") if t.strip()]
+                db.set_device_tags(did, tag_list, DB_PATH)
             updated += 1
 
         flash(f"{updated} Geräte aktualisiert", "success")
@@ -355,6 +443,8 @@ def create_app() -> Flask:
             q=request.form.get("q", ""),
             known=request.form.get("known", ""),
             vendor=request.form.get("vendor", ""),
+            tag=request.form.get("tag", ""),
+            filter=request.form.get("filter", ""),
             sort=request.form.get("sort", "first_seen"),
             dir=request.form.get("dir", "desc"),
             page=request.form.get("page", "1"),
@@ -370,17 +460,34 @@ def create_app() -> Flask:
         fmt = request.args.get("format", "csv").lower()
         search = request.args.get("q", "").strip() or None
         known_filter = request.args.get("known", "")
+        status_filter = request.args.get("filter", "").strip()
         known_only = None
         if known_filter == "1":
             known_only = True
         elif known_filter == "0":
             known_only = False
+        if status_filter == "known":
+            known_only = True
+        elif status_filter == "unknown":
+            known_only = False
+        stale_only = status_filter == "offline"
+        new_only = status_filter == "new"
+        duplicate_only = status_filter == "duplicate"
+        _cfg_exp = db.get_config(DB_PATH)
+        try:
+            _stale_h = int(_cfg_exp.get("offline_threshold_hours", "24") or 24)
+        except ValueError:
+            _stale_h = 24
         sort = request.args.get("sort", "first_seen")
         dirn = request.args.get("dir", "desc")
         # fetch all (paging disabled)
         items, _ = db.list_devices(
             search=search,
             known_only=known_only,
+            stale_only=stale_only,
+            new_only=new_only,
+            duplicate_only=duplicate_only,
+            stale_hours=_stale_h,
             sort=sort,
             sort_dir=dirn,
             page=1,
@@ -424,6 +531,10 @@ def create_app() -> Flask:
             keys = [
                 "scan_range", "scan_interface", "scan_interval_seconds",
                 "detail_scan_interval_hours",
+                "offline_threshold_hours",
+                "api_token",
+                "mqtt_broker", "mqtt_port", "mqtt_username", "mqtt_password",
+                "mqtt_topic_prefix", "mqtt_discovery_prefix", "mqtt_client_id",
                 "gotify_url", "gotify_token", "web_bind_host", "web_bind_port",
                 "date_format",
                 "timezone",
@@ -441,6 +552,15 @@ def create_app() -> Flask:
                 if val is not None:
                     db.set_config(k, val, DB_PATH)
             db.set_config("notify_on_new", checkbox("notify_on_new"), DB_PATH)
+            db.set_config("notify_on_offline", checkbox("notify_on_offline"), DB_PATH)
+            db.set_config("notify_on_port_change", checkbox("notify_on_port_change"), DB_PATH)
+            db.set_config("api_enabled", checkbox("api_enabled"), DB_PATH)
+            db.set_config("mqtt_enabled", checkbox("mqtt_enabled"), DB_PATH)
+            if request.form.get("generate_api_token"):
+                new_tok = secrets.token_hex(24)
+                db.set_config("api_token", new_tok, DB_PATH)
+                flash(f"Neues API-Token generiert: {new_tok} — sofort kopieren!", "success")
+                return redirect(url_for("config_page"))
             db.set_config(
                 "detail_interval_enabled",
                 checkbox("detail_interval_enabled"),
@@ -635,6 +755,112 @@ def create_app() -> Flask:
             ), "success")
         except Exception as exc:
             flash(f"Integrations-Sync fehlgeschlagen: {exc}", "error")
+        return redirect(url_for("config_page"))
+
+    # --- REST API ---
+    def _api_auth():
+        cfg = db.get_config(DB_PATH)
+        if cfg.get("api_enabled", "0") != "1":
+            return False, jsonify({"error": "API disabled"}), 403
+        token = cfg.get("api_token", "")
+        if not token:
+            return False, jsonify({"error": "API token not configured"}), 403
+        # support header X-API-Token, Authorization Bearer, or ?token=
+        req_token = request.headers.get("X-API-Token") or request.headers.get("X-Api-Token") or ""
+        if not req_token:
+            auth = request.headers.get("Authorization", "")
+            if auth.startswith("Bearer "):
+                req_token = auth[7:]
+        if not req_token:
+            req_token = request.args.get("token", "") or request.args.get("api_token", "")
+        if req_token != token:
+            return False, jsonify({"error": "unauthorized"}), 401
+        return True, None, None
+
+    @app.route("/api/v1/devices", methods=["GET"])
+    def api_devices():
+        ok, resp, code = _api_auth()
+        if not ok:
+            return resp, code
+        search = request.args.get("q", "").strip() or None
+        known_filter = request.args.get("known", "")
+        known_only = None
+        if known_filter == "1":
+            known_only = True
+        elif known_filter == "0":
+            known_only = False
+        vendor_filter = request.args.get("vendor", "").strip() or None
+        tag_filter = request.args.get("tag", "").strip() or None
+        sort = request.args.get("sort", "last_seen")
+        dirn = request.args.get("dir", "desc")
+        try:
+            page = max(1, int(request.args.get("page", "1")))
+            page_size = int(request.args.get("page_size", "50"))
+            if page_size > 1000:
+                page_size = 1000
+        except ValueError:
+            page = 1
+            page_size = 50
+        items, total = db.list_devices(
+            search=search, known_only=known_only, vendor_filter=vendor_filter, tag_filter=tag_filter,
+            sort=sort, sort_dir=dirn, page=page, page_size=page_size, db_path=DB_PATH,
+        )
+        return jsonify({"total": total, "page": page, "page_size": page_size, "devices": items})
+
+    @app.route("/api/v1/devices/<int:device_id>", methods=["GET"])
+    def api_device_detail(device_id: int):
+        ok, resp, code = _api_auth()
+        if not ok:
+            return resp, code
+        dev = db.get_device(device_id, DB_PATH)
+        if not dev:
+            return jsonify({"error": "not found"}), 404
+        dev["history"] = db.device_history(device_id, limit=5, db_path=DB_PATH)
+        return jsonify(dev)
+
+    @app.route("/api/v1/history/<int:device_id>", methods=["GET"])
+    def api_history(device_id: int):
+        ok, resp, code = _api_auth()
+        if not ok:
+            return resp, code
+        try:
+            limit = int(request.args.get("limit", "20"))
+            if limit > 100:
+                limit = 100
+        except ValueError:
+            limit = 20
+        hist = db.device_history(device_id, limit=limit, db_path=DB_PATH)
+        return jsonify({"device_id": device_id, "history": hist})
+
+    @app.route("/api/v1/stats", methods=["GET"])
+    def api_stats():
+        ok, resp, code = _api_auth()
+        if not ok:
+            return resp, code
+        all_dev = db.all_devices(DB_PATH)
+        manu = db.list_manufacturers(db_path=DB_PATH)
+        return jsonify({"total": len(all_dev), "manufacturers": manu})
+
+    @app.route("/config/mqtt-sync", methods=["POST"])
+    @login_required
+    def mqtt_sync():
+        from .. import mqtt as _mqtt
+        if not _mqtt.is_configured(DB_PATH):
+            flash("MQTT ist deaktiviert oder nicht konfiguriert (Broker fehlt)", "error")
+            return redirect(url_for("config_page"))
+        result = _mqtt.publish_all(DB_PATH)
+        flash(f"MQTT publiziert: {result.get('published',0)}/{result.get('total',0)} Geräte", "success")
+        return redirect(url_for("config_page"))
+
+    @app.route("/config/mqtt-test", methods=["POST"])
+    @login_required
+    def mqtt_test():
+        from .. import mqtt as _mqtt
+        ok = _mqtt.test_connection(DB_PATH)
+        if ok:
+            flash("MQTT Verbindung erfolgreich", "success")
+        else:
+            flash("MQTT Verbindung fehlgeschlagen – Broker/Port/Credentials prüfen", "error")
         return redirect(url_for("config_page"))
 
     return app

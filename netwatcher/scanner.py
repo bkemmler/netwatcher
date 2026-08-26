@@ -254,6 +254,23 @@ def run_profile_scan(profile: str, ip: str | None = None,
         result = run_nmap_profile(target, profile)
         if result is None:
             continue
+        # port-change detection (profile scan)
+        if result.services and device.get("services"):
+            try:
+                cfg_p = db.get_config(db_path)
+                if cfg_p.get("notify_on_port_change", "0") == "1":
+                    new_ports = _detect_new_ports(device.get("services"), result.services)
+                    if new_ports:
+                        from . import notifications as _n2
+                        _n2.notify_port_change(
+                            device_id=device["id"],
+                            ip=target,
+                            mac=device.get("mac", ""),
+                            new_ports=new_ports,
+                            db_path=db_path,
+                        )
+            except Exception:
+                pass
         db.update_device_detail(
             device_id=device["id"], os_info=result.os_info,
             services=result.services, hostname=result.hostname, now_iso=now,
@@ -267,6 +284,12 @@ def run_profile_scan(profile: str, ip: str | None = None,
                 (device["id"], now, f"profile:{profile}", target, None),
             )
         updated += 1
+    try:
+        from . import mqtt as _mqtt3
+        if _mqtt3.is_configured(db_path):
+            _mqtt3.publish_all(db_path)
+    except Exception:
+        pass
     return {"profile": profile, "scanned": scanned, "updated": updated,
             "timestamp": now}
 
@@ -451,8 +474,23 @@ def run_scan(db_path: str | None = None) -> dict[str, Any]:
         raise RuntimeError("config 'scan_range' is empty")
     interface = cfg.get("scan_interface", "").strip() or None
 
-    raw = run_arp_scan(scan_range, interface)
-    hosts = parse_arp_scan(raw)
+    # Support comma-separated ranges (e.g. "192.168.1.0/24, 10.0.0.0/24")
+    ranges = [r.strip() for r in scan_range.split(",") if r.strip()]
+    if not ranges:
+        raise RuntimeError("config 'scan_range' is empty")
+    hosts_by_mac: dict[str, ArpHost] = {}
+    for rng in ranges:
+        try:
+            raw = run_arp_scan(rng, interface)
+        except RuntimeError:
+            # skip failed range but continue others
+            if len(ranges) == 1:
+                raise
+            continue
+        for h in parse_arp_scan(raw):
+            # deduplicate by MAC, keep last IP/vendor seen
+            hosts_by_mac[h.mac] = h
+    hosts = list(hosts_by_mac.values())
 
     now = now_iso()
     new_devices: list[tuple[int, ArpHost]] = []
@@ -490,10 +528,64 @@ def run_scan(db_path: str | None = None) -> dict[str, Any]:
                 db_path=db_path,
             )
 
+    # --- offline detection (global threshold) ---
+    offline_count = 0
+    if cfg.get("notify_on_offline", "0") == "1":
+        try:
+            threshold_hours = int(cfg.get("offline_threshold_hours", "24") or "24")
+        except ValueError:
+            threshold_hours = 24
+        if threshold_hours > 0:
+            try:
+                from . import notifications as _notif
+                now_dt = datetime.fromisoformat(now.replace("Z", "+00:00"))
+                cutoff = (now_dt - timedelta(hours=threshold_hours)).isoformat(timespec="seconds")
+                window_start = (now_dt - timedelta(hours=threshold_hours * 2)).isoformat(timespec="seconds")
+                with db.connect(db_path) as conn:
+                    rows = conn.execute(
+                        "SELECT id, ip_last, mac, vendor, last_seen FROM devices "
+                        "WHERE last_seen < ? AND last_seen > ?",
+                        (cutoff, window_start),
+                    ).fetchall()
+                    for r in rows:
+                        # suppress repeated offline notifications within threshold
+                        recent = conn.execute(
+                            "SELECT ts FROM scan_history WHERE device_id=? AND scan_type='offline' "
+                            "ORDER BY ts DESC LIMIT 1",
+                            (r["id"],),
+                        ).fetchone()
+                        if recent and recent["ts"] >= cutoff:
+                            continue
+                        _notif.notify_offline_device(
+                            device_id=r["id"],
+                            ip=r["ip_last"] or "",
+                            mac=r["mac"],
+                            vendor=r["vendor"],
+                            last_seen=r["last_seen"],
+                            threshold_hours=threshold_hours,
+                            db_path=db_path,
+                        )
+                        conn.execute(
+                            "INSERT INTO scan_history(device_id, ts, scan_type, ip, raw) VALUES(?,?,?,?,?)",
+                            (r["id"], now, "offline", r["ip_last"], None),
+                        )
+                        offline_count += 1
+            except Exception:
+                pass
+
+    # MQTT publish (best effort)
+    try:
+        from . import mqtt as _mqtt
+        if _mqtt.is_configured(db_path):
+            _mqtt.publish_all(db_path)
+    except Exception:
+        pass
+
     return {
         "total": len(hosts),
         "new": len(new_devices),
         "new_macs": [h.mac for _, h in new_devices],
+        "offline": offline_count,
         "timestamp": now,
     }
 
@@ -585,6 +677,23 @@ def run_detail_scan_for_all(db_path: str | None = None) -> dict[str, Any]:
 
         net_json = json.dumps(network_info) if network_info else None
 
+        # port-change detection (detail scan)
+        if nmap_result and nmap_result.services and d.get("services"):
+            try:
+                if cfg.get("notify_on_port_change", "0") == "1":
+                    new_ports = _detect_new_ports(d.get("services"), nmap_result.services)
+                    if new_ports:
+                        from . import notifications as _n3
+                        _n3.notify_port_change(
+                            device_id=d["id"],
+                            ip=ip,
+                            mac=d.get("mac", ""),
+                            new_ports=new_ports,
+                            db_path=db_path,
+                        )
+            except Exception:
+                pass
+
         db.update_device_detail(
             device_id=d["id"],
             os_info=nmap_result.os_info if nmap_result else None,
@@ -624,6 +733,12 @@ def run_detail_scan_for_all(db_path: str | None = None) -> dict[str, Any]:
             pass
 
     external = sync_external_integrations(db_path)
+    try:
+        from . import mqtt as _mqtt2
+        if _mqtt2.is_configured(db_path):
+            _mqtt2.publish_all(db_path)
+    except Exception:
+        pass
     return {"scanned": scanned, "updated": updated, "external": external,
             "timestamp": now}
 
@@ -741,6 +856,38 @@ def _sync_opnsense_data(
         )
         synced += 1
     return synced
+
+
+def _detect_new_ports(old_services: str | None, new_services: str | None) -> list[dict[str, Any]]:
+    if not new_services:
+        return []
+    try:
+        new_list = json.loads(new_services)
+    except (json.JSONDecodeError, TypeError):
+        return []
+    if not isinstance(new_list, list):
+        return []
+    old_set: set[tuple[int, str]] = set()
+    if old_services:
+        try:
+            old_list = json.loads(old_services)
+            if isinstance(old_list, list):
+                for item in old_list:
+                    if isinstance(item, dict) and "port" in item:
+                        old_set.add((int(item["port"]), str(item.get("proto", "tcp"))))
+        except (json.JSONDecodeError, TypeError, ValueError):
+            pass
+    new_ports: list[dict[str, Any]] = []
+    for item in new_list:
+        if not isinstance(item, dict) or "port" not in item:
+            continue
+        try:
+            key = (int(item["port"]), str(item.get("proto", "tcp")))
+        except (ValueError, TypeError):
+            continue
+        if key not in old_set:
+            new_ports.append(item)
+    return new_ports
 
 
 def _match_ssdp_to_ip(ssdp_list: list[dict[str, str]], ip: str) -> dict[str, Any] | None:
