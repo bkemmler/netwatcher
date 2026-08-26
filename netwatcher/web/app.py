@@ -39,6 +39,61 @@ def create_app() -> Flask:
     # ensure db exists
     db.init_db(DB_PATH)
 
+    # --- i18n ---
+    from flask import g
+
+    def get_locale() -> str:
+        # 1. query param ?lang=de|en (switch)
+        lang = request.args.get("lang", "").strip().lower()
+        if lang in ("de", "en"):
+            return lang
+        # 2. cookie
+        lang = request.cookies.get("language", "").strip().lower()
+        if lang in ("de", "en"):
+            return lang
+        # 3. DB config (user-config for notifications)
+        try:
+            cfg_lang = db.get_config(DB_PATH).get("language", "").strip().lower()
+            if cfg_lang in ("de", "en"):
+                return cfg_lang
+        except Exception:
+            pass
+        # 4. browser
+        best = request.accept_languages.best_match(["de", "en"])
+        if best:
+            return best
+        return "de"
+
+    def t(msgid: str) -> str:
+        loc = getattr(g, "locale", "de") if hasattr(g, "locale") else get_locale()
+        from ..translations import gettext as _tr
+        return _tr(msgid, loc)
+
+    @app.before_request
+    def before_locale():
+        lang_q = request.args.get("lang", "").strip().lower()
+        if lang_q in ("de", "en"):
+            g.locale = lang_q
+            # also persist to DB if user is logged in? Keep cookie only for now
+        else:
+            g.locale = get_locale()
+        g.t = t
+        g.get_locale = get_locale
+
+    @app.after_request
+    def after_locale(response):
+        # persist language in cookie (1 year)
+        loc = getattr(g, "locale", None)
+        if loc in ("de", "en"):
+            # only set if ?lang was used or cookie not set
+            if request.args.get("lang") in ("de", "en") or request.cookies.get("language") != loc:
+                response.set_cookie("language", loc, max_age=365*24*3600, samesite="Lax")
+        return response
+
+    @app.context_processor
+    def inject_i18n():
+        return {"t": t, "get_locale": get_locale, "current_locale": getattr(g, "locale", "de") if hasattr(g, "locale") else "de"}
+
     @app.context_processor
     def inject_version():
         from .. import __version__
@@ -75,11 +130,20 @@ def create_app() -> Flask:
                 dt = dt.astimezone(ZoneInfo(tz_name))
             except (ValueError, Exception):
                 return iso[:19] if len(iso) >= 19 else iso
-            fmt_key = db.get_config(DB_PATH).get("date_format", "de")
-            if fmt_key == "de":
-                return dt.strftime("%d.%m.%Y %H:%M")
-            else:
+            # auto from language
+            try:
+                from flask import g as _g
+                loc = getattr(_g, "locale", get_locale())
+            except Exception:
+                loc = get_locale()
+            if loc == "en":
                 return dt.strftime("%Y-%m-%d %H:%M")
+            else:
+                # also respect explicit date_format if user set en manually
+                fmt_key = db.get_config(DB_PATH).get("date_format", "de")
+                if fmt_key == "en":
+                    return dt.strftime("%Y-%m-%d %H:%M")
+                return dt.strftime("%d.%m.%Y %H:%M")
 
         import json as _json
 
@@ -100,13 +164,13 @@ def create_app() -> Flask:
 
         def _render(raw: str | None, key: str) -> str:
             if not raw:
-                return '<span class="text-muted">keine Daten</span>'
+                return f'<span class="text-muted">{t("keine Daten")}</span>'
             try:
                 data = json.loads(raw)
             except (json.JSONDecodeError, TypeError):
                 return f'<pre class="mb-0 small">{raw[:500]}</pre>'
             if not data:
-                return '<span class="text-muted">keine Daten</span>'
+                return f'<span class="text-muted">{t("keine Daten")}</span>'
 
             lines: list[str] = []
 
@@ -122,7 +186,7 @@ def create_app() -> Flask:
 
             elif key == "services":
                 lines.append('<table class="table table-sm mb-0 small">')
-                lines.append('<thead><tr><th>Port</th><th>Protokoll</th><th>Dienst</th><th>Produkt</th><th>Version</th></tr></thead>')
+                lines.append(f'<thead><tr><th>{t("Port")}</th><th>{t("Protokoll")}</th><th>{t("Dienst")}</th><th>{t("Produkt")}</th><th>{t("Version")}</th></tr></thead>')
                 lines.append("<tbody>")
                 for s in data:
                     lines.append(
@@ -149,8 +213,8 @@ def create_app() -> Flask:
                 rows = [
                     ("Subject", str(data.get("subject", ""))),
                     ("Issuer", str(data.get("issuer", ""))),
-                    ("Gültig ab", str(data.get("not_before", ""))),
-                    ("Gültig bis", str(data.get("not_after", ""))),
+                    (t("Gültig ab"), str(data.get("not_before", ""))),
+                    (t("Gültig bis"), str(data.get("not_after", ""))),
                 ]
                 lines.append('<dl class="row mb-0 small">')
                 for label, val in rows:
@@ -228,7 +292,7 @@ def create_app() -> Flask:
                 session["user"] = username
                 nxt = request.args.get("next") or url_for("devices")
                 return redirect(nxt)
-            return render_template("login.html", error="Login fehlgeschlagen")
+            return render_template("login.html", error=t("Login fehlgeschlagen"))
         return render_template("login.html")
 
     @app.route("/logout")
@@ -397,7 +461,7 @@ def create_app() -> Flask:
             tags_raw = request.form.get("tags", "")
             tag_list = [t.strip() for t in tags_raw.split(",") if t.strip()]
             db.set_device_tags(id, tag_list, DB_PATH)
-            flash("Gerät aktualisiert", "success")
+            flash(t("Gerät aktualisiert"), "success")
             return redirect(url_for("device_detail", id=id))
         history = db.device_history(id, db_path=DB_PATH)
         all_tags = db.list_tags(DB_PATH)
@@ -437,7 +501,7 @@ def create_app() -> Flask:
                 db.set_device_tags(did, tag_list, DB_PATH)
             updated += 1
 
-        flash(f"{updated} Geräte aktualisiert", "success")
+        flash(f"{updated} {t('Geräte aktualisiert')}", "success")
         return redirect(url_for(
             "devices",
             q=request.form.get("q", ""),
@@ -560,7 +624,7 @@ def create_app() -> Flask:
             if request.form.get("generate_api_token"):
                 new_tok = secrets.token_hex(24)
                 db.set_config("api_token", new_tok, DB_PATH)
-                flash(f"Neues API-Token generiert: {new_tok} — sofort kopieren!", "success")
+                flash(t("Neues API-Token generiert:") + f" {new_tok} — {t('sofort kopieren!')}", "success")
                 return redirect(url_for("config_page"))
             db.set_config(
                 "detail_interval_enabled",
@@ -587,11 +651,11 @@ def create_app() -> Flask:
                     db_path=DB_PATH,
                 )
                 if ok:
-                    flash("Test-Nachricht verschickt", "success")
+                    flash(t("Test-Nachricht verschickt"), "success")
                 else:
-                    flash("Test-Nachricht fehlgeschlagen (URL/Token prüfen)", "error")
+                    flash(t("Test-Nachricht fehlgeschlagen (URL/Token prüfen)"), "error")
             else:
-                flash("Konfiguration gespeichert", "success")
+                flash(t("Konfiguration gespeichert"), "success")
             return redirect(url_for("config_page"))
         cfg = db.get_config(DB_PATH)
         return render_template("config.html", cfg=cfg)
@@ -602,17 +666,17 @@ def create_app() -> Flask:
         username = request.form.get("new_username", "").strip()
         password = request.form.get("new_password", "")
         if not username or not password:
-            flash("Benutzername und Passwort erforderlich", "error")
+            flash(t("Benutzername und Passwort erforderlich"), "error")
             return redirect(url_for("config_page"))
         if len(password) < 6:
-            flash("Passwort zu kurz (min. 6 Zeichen)", "error")
+            flash(t("Passwort zu kurz (min. 6 Zeichen)"), "error")
             return redirect(url_for("config_page"))
         if db.get_user(username, DB_PATH):
-            flash("Benutzer existiert bereits", "error")
+            flash(t("Benutzer existiert bereits"), "error")
             return redirect(url_for("config_page"))
         pw_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
         db.add_user(username, pw_hash, DB_PATH)
-        flash(f"Benutzer '{username}' angelegt", "success")
+        flash(f"{t('Benutzer angelegt')} '{username}'", "success")
         return redirect(url_for("config_page"))
 
 # --- scan trigger ---
@@ -644,9 +708,9 @@ def create_app() -> Flask:
                 stdin=subprocess.DEVNULL,
                 start_new_session=True,  # detach: survives the request
             )
-            flash("Scan im Hintergrund gestartet — in ~1 Minute aktualisieren", "success")
+            flash(t("Scan im Hintergrund gestartet — in ~1 Minute aktualisieren"), "success")
         except Exception as exc:
-            flash(f"Scan-Start fehlgeschlagen: {exc}", "error")
+            flash(f"{t('Scan-Start fehlgeschlagen:')} {exc}", "error")
         return redirect(url_for("devices"))
 
     @app.route("/detail-scan-now")
@@ -668,9 +732,9 @@ def create_app() -> Flask:
                 stdin=subprocess.DEVNULL,
                 start_new_session=True,
             )
-            flash("Detail-Scan im Hintergrund gestartet", "success")
+            flash(t("Detail-Scan im Hintergrund gestartet"), "success")
         except Exception as exc:
-            flash(f"Detail-Scan-Start fehlgeschlagen: {exc}", "error")
+            flash(f"{t('Detail-Scan-Start fehlgeschlagen:')} {exc}", "error")
         return redirect(url_for("devices"))
 
     @app.route("/profile-scan-now", methods=["POST"])
@@ -681,7 +745,7 @@ def create_app() -> Flask:
 
         profile = request.form.get("profile", "detail")
         if profile not in scanner.SCAN_PROFILES:
-            flash("Unbekanntes Scan-Profil", "error")
+            flash(t("Unbekanntes Scan-Profil"), "error")
             return redirect(url_for("devices"))
         env = os.environ.copy()
         env["NETWATCHER_DB"] = DB_PATH or ""
@@ -692,9 +756,9 @@ def create_app() -> Flask:
                 env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 stdin=subprocess.DEVNULL, start_new_session=True,
             )
-            flash(f"{scanner.SCAN_PROFILES[profile]} im Hintergrund gestartet", "success")
+            flash(f"{scanner.SCAN_PROFILES[profile]} {t('im Hintergrund gestartet')}", "success")
         except Exception as exc:
-            flash(f"Scan-Start fehlgeschlagen: {exc}", "error")
+            flash(f"{t('Scan-Start fehlgeschlagen:')} {exc}", "error")
         return redirect(url_for("devices"))
 
     @app.route("/config/cleanup-history", methods=["POST"])
@@ -716,9 +780,9 @@ def create_app() -> Flask:
                 stdin=subprocess.DEVNULL,
                 start_new_session=True,
             )
-            flash("Verlaufsbereinigung im Hintergrund gestartet", "success")
+            flash(t("Verlaufsbereinigung im Hintergrund gestartet"), "success")
         except Exception as exc:
-            flash(f"Bereinigung fehlgeschlagen: {exc}", "error")
+            flash(f"{t('Bereinigung fehlgeschlagen:')} {exc}", "error")
         return redirect(url_for("config_page"))
 
     @app.route("/config/opnsense-sync", methods=["POST"])
@@ -728,19 +792,19 @@ def create_app() -> Flask:
             cfg = db.get_config(DB_PATH)
             enabled = cfg.get("opnsense_enabled", "0") == "1"
             if not enabled:
-                flash("OPNsense-Synchronisierung ist deaktiviert", "error")
+                flash(t("OPNsense-Synchronisierung ist deaktiviert"), "error")
                 return redirect(url_for("config_page"))
             url = cfg.get("opnsense_url", "").strip()
             if not url:
-                flash("OPNsense-URL nicht konfiguriert", "error")
+                flash(t("OPNsense-URL nicht konfiguriert"), "error")
                 return redirect(url_for("config_page"))
             synced = scanner.sync_opnsense(DB_PATH)
             if synced > 0:
-                flash(f"OPNsense-Sync: {synced} Geräte synchronisiert", "success")
+                flash(f"OPNsense-Sync: {synced} {t('Geräte synchronisiert')}", "success")
             else:
-                flash("OPNsense-Sync abgeschlossen — keine neuen Daten zugeordnet. API-URL und Zugangsdaten prüfen.", "warning")
+                flash(t("OPNsense-Sync abgeschlossen — keine neuen Daten zugeordnet. API-URL und Zugangsdaten prüfen."), "warning")
         except Exception as exc:
-            flash(f"OPNsense-Sync fehlgeschlagen: {exc}", "error")
+            flash(f"{t('OPNsense-Sync fehlgeschlagen:')} {exc}", "error")
         return redirect(url_for("config_page"))
 
     @app.route("/config/integrations-sync", methods=["POST"])
@@ -748,24 +812,24 @@ def create_app() -> Flask:
     def integrations_sync():
         try:
             if os.environ.get("NETWATCHER_REMOTE_INTEGRATIONS", "0") != "1":
-                flash("LibreNMS/Greenbone-Integrationen sind serverseitig deaktiviert", "warning")
+                flash(t("LibreNMS/Greenbone-Integrationen sind serverseitig deaktiviert"), "warning")
                 return redirect(url_for("config_page"))
             counts = scanner.sync_external_integrations(DB_PATH)
-            flash("Integrationen synchronisiert: " + ", ".join(
+            flash(t("Integrationen synchronisiert: ") + ", ".join(
                 f"{key}={value}" for key, value in counts.items()
             ), "success")
         except Exception as exc:
-            flash(f"Integrations-Sync fehlgeschlagen: {exc}", "error")
+            flash(f"{t('Integrations-Sync fehlgeschlagen:')} {exc}", "error")
         return redirect(url_for("config_page"))
 
     # --- REST API ---
     def _api_auth():
         cfg = db.get_config(DB_PATH)
         if cfg.get("api_enabled", "0") != "1":
-            return False, jsonify({"error": "API disabled"}), 403
+            return False, jsonify({"error": t("API disabled")}), 403
         token = cfg.get("api_token", "")
         if not token:
-            return False, jsonify({"error": "API token not configured"}), 403
+            return False, jsonify({"error": t("API token not configured")}), 403
         # support header X-API-Token, Authorization Bearer, or ?token=
         req_token = request.headers.get("X-API-Token") or request.headers.get("X-Api-Token") or ""
         if not req_token:
@@ -775,7 +839,7 @@ def create_app() -> Flask:
         if not req_token:
             req_token = request.args.get("token", "") or request.args.get("api_token", "")
         if req_token != token:
-            return False, jsonify({"error": "unauthorized"}), 401
+            return False, jsonify({"error": t("unauthorized")}), 401
         return True, None, None
 
     @app.route("/api/v1/devices", methods=["GET"])
@@ -815,7 +879,7 @@ def create_app() -> Flask:
             return resp, code
         dev = db.get_device(device_id, DB_PATH)
         if not dev:
-            return jsonify({"error": "not found"}), 404
+            return jsonify({"error": t("not found")}), 404
         dev["history"] = db.device_history(device_id, limit=5, db_path=DB_PATH)
         return jsonify(dev)
 
@@ -847,10 +911,10 @@ def create_app() -> Flask:
     def mqtt_sync():
         from .. import mqtt as _mqtt
         if not _mqtt.is_configured(DB_PATH):
-            flash("MQTT ist deaktiviert oder nicht konfiguriert (Broker fehlt)", "error")
+            flash(t("MQTT ist deaktiviert oder nicht konfiguriert (Broker fehlt)"), "error")
             return redirect(url_for("config_page"))
         result = _mqtt.publish_all(DB_PATH)
-        flash(f"MQTT publiziert: {result.get('published',0)}/{result.get('total',0)} Geräte", "success")
+        flash(f"{t('MQTT publiziert:')} {result.get('published',0)}/{result.get('total',0)} {t('Geräte')}", "success")
         return redirect(url_for("config_page"))
 
     @app.route("/config/mqtt-test", methods=["POST"])
@@ -859,10 +923,14 @@ def create_app() -> Flask:
         from .. import mqtt as _mqtt
         ok = _mqtt.test_connection(DB_PATH)
         if ok:
-            flash("MQTT Verbindung erfolgreich", "success")
+            flash(t("MQTT Verbindung erfolgreich"), "success")
         else:
-            flash("MQTT Verbindung fehlgeschlagen – Broker/Port/Credentials prüfen", "error")
+            flash(t("MQTT Verbindung fehlgeschlagen – Broker/Port/Credentials prüfen"), "error")
         return redirect(url_for("config_page"))
+
+    @app.errorhandler(404)
+    def not_found(e):
+        return render_template("404.html"), 404
 
     return app
 

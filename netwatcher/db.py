@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 DEFAULT_CONFIG = {
     "scan_range": "192.168.1.0/24",
@@ -22,6 +22,7 @@ DEFAULT_CONFIG = {
     "detail_http_tls_enabled": "1",
     "detail_upnp_enabled": "1",
     "detail_smb_enabled": "1",
+    "language": "de",
     "notify_on_new": "1",
     "notify_on_offline": "0",
     "offline_threshold_hours": "24",
@@ -150,6 +151,10 @@ _V5_MIGRATIONS = [
     "CREATE INDEX IF NOT EXISTS idx_device_tags_tag ON device_tags(tag_id)",
 ]
 
+_V6_MIGRATIONS = [
+    "INSERT OR IGNORE INTO config(key, value) VALUES('language', 'de')",
+]
+
 
 def get_db_path(override: str | None = None) -> Path:
     if override:
@@ -195,6 +200,14 @@ def _migrate(conn: sqlite3.Connection, target: int) -> None:
             except sqlite3.OperationalError:
                 pass
         conn.execute("PRAGMA user_version = 5")
+        cur_ver = 5
+    if cur_ver < 6 and target >= 6:
+        for sql in _V6_MIGRATIONS:
+            try:
+                conn.execute(sql)
+            except sqlite3.OperationalError:
+                pass
+        conn.execute("PRAGMA user_version = 6")
 
 
 def init_db(db_path: str | None = None) -> Path:

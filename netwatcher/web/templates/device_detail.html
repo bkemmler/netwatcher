@@ -3,53 +3,53 @@
 {% block content %}
 <a href="{{ url_for('devices') }}" class="btn btn-link btn-sm ps-0">&larr; Zurück</a>
 <h3 class="mb-3">{{ device.mac }}
-  {% if device.known %}<span class="badge bg-success">bekannt</span>{% else %}<span class="badge bg-danger">unbekannt</span>{% endif %}
-  {% for t in device.tags or [] %}<span class="badge bg-info ms-1">{{ t }}</span>{% endfor %}
+  {% if device.known %}<span class="badge bg-success">{{ t("bekannt") }}</span>{% else %}<span class="badge bg-danger">{{ t("unbekannt") }}</span>{% endif %}
+  {% for tag in device.tags or [] %}<span class="badge bg-info ms-1">{{ tag }}</span>{% endfor %}
 </h3>
 
 <div class="row g-4">
   <div class="col-md-6">
     <div class="card">
-      <div class="card-header">Gerät</div>
+      <div class="card-header">{{ t("Gerät") }}</div>
       <div class="card-body">
         <dl class="row mb-0">
-          <dt class="col-sm-4">IP (zuletzt)</dt><dd class="col-sm-8"><code>{{ device.ip_last or '—' }}</code></dd>
-          <dt class="col-sm-4">MAC</dt><dd class="col-sm-8"><code>{{ device.mac }}</code></dd>
-          <dt class="col-sm-4">OUI</dt><dd class="col-sm-8">{{ device.oui or '—' }}</dd>
-          <dt class="col-sm-4">Hostname</dt><dd class="col-sm-8">{{ device.hostname or '—' }}</dd>
-          <dt class="col-sm-4">Hersteller</dt><dd class="col-sm-8">{{ device.vendor or '—' }}</dd>
-          <dt class="col-sm-4">Erstmals gesehen</dt><dd class="col-sm-8"><small>{{ format_date(device.first_seen) }}</small></dd>
-          <dt class="col-sm-4">Zuletzt gesehen</dt><dd class="col-sm-8"><small>{{ format_date(device.last_seen) }}</small></dd>
-          <dt class="col-sm-4">Letzter Detail-Scan</dt><dd class="col-sm-8"><small>{{ format_date(device.last_detail_scan) }}</small></dd>
+          <dt class="col-sm-4">{{ t("IP (zuletzt)") }}</dt><dd class="col-sm-8"><code>{{ device.ip_last or '—' }}</code></dd>
+          <dt class="col-sm-4">{{ t("MAC") }}</dt><dd class="col-sm-8"><code>{{ device.mac }}</code></dd>
+          <dt class="col-sm-4">{{ t("OUI") }}</dt><dd class="col-sm-8">{{ device.oui or '—' }}</dd>
+          <dt class="col-sm-4">{{ t("Hostname") }}</dt><dd class="col-sm-8">{{ device.hostname or '—' }}</dd>
+          <dt class="col-sm-4">{{ t("Hersteller") }}</dt><dd class="col-sm-8">{{ device.vendor or '—' }}</dd>
+          <dt class="col-sm-4">{{ t("Erstmals gesehen") }}</dt><dd class="col-sm-8"><small>{{ format_date(device.first_seen) }}</small></dd>
+          <dt class="col-sm-4">{{ t("Zuletzt gesehen") }}</dt><dd class="col-sm-8"><small>{{ format_date(device.last_seen) }}</small></dd>
+          <dt class="col-sm-4">{{ t("Letzter Detail-Scan") }}</dt><dd class="col-sm-8"><small>{{ format_date(device.last_detail_scan) }}</small></dd>
         </dl>
       </div>
     </div>
   </div>
   <div class="col-md-6">
     <div class="card">
-      <div class="card-header">Metadaten bearbeiten</div>
+      <div class="card-header">{{ t("Metadaten bearbeiten") }}</div>
       <div class="card-body">
         <form method="post">
           <div class="mb-3">
-            <label class="form-label">Name</label>
+            <label class="form-label">{{ t("Name") }}</label>
             <input type="text" name="name" class="form-control" value="{{ device.name or '' }}">
           </div>
           <div class="mb-3">
-            <label class="form-label">Notizen</label>
+            <label class="form-label">{{ t("Notizen") }}</label>
             <textarea name="notes" class="form-control" rows="3">{{ device.notes or '' }}</textarea>
           </div>
           <div class="form-check mb-3">
             <input class="form-check-input" type="checkbox" name="known" value="1" id="known" {% if device.known %}checked{% endif %}>
-            <label class="form-check-label" for="known">als bekannt markieren</label>
+            <label class="form-check-label" for="known">{{ t("als bekannt markieren") }}</label>
           </div>
           <div class="mb-3">
-            <label class="form-label">Tags (komma-getrennt, z.B. iot, gast, infra)</label>
+            <label class="form-label">{{ t("Tags (komma-getrennt, z.B. iot, gast, infra)") }}</label>
             <input type="text" name="tags" class="form-control" value="{{ (device.tags or []) | join(', ') }}" placeholder="iot, server">
             {% if all_tags %}
-            <div class="form-text">Vorhandene Tags: {% for t in all_tags %}<span class="badge bg-secondary me-1">{{ t.name }} ({{ t.device_count }})</span>{% endfor %}</div>
+            <div class="form-text">Vorhandene Tags: {% for tag_item in all_tags %}<span class="badge bg-secondary me-1">{{ tag_item.name }} ({{ tag_item.device_count }})</span>{% endfor %}</div>
             {% endif %}
           </div>
-          <button class="btn btn-primary">Speichern</button>
+          <button class="btn btn-primary">{{ t("Speichern") }}</button>
         </form>
       </div>
     </div>
@@ -63,12 +63,12 @@
 <div class="row mt-4">
   <div class="col-12">
     <div class="card">
-      <div class="card-header">Netzwerk-Namen</div>
+      <div class="card-header">{{ t("Netzwerk-Namen") }}</div>
       <div class="card-body">
         <dl class="row mb-0">
-          <dt class="col-sm-2">DNS</dt><dd class="col-sm-10"><code>{{ dns_val or '—' }}</code></dd>
-          <dt class="col-sm-2">mDNS</dt><dd class="col-sm-10"><code>{{ mdns_val or '—' }}</code></dd>
-          <dt class="col-sm-2">IPv6</dt><dd class="col-sm-10"><code>{{ format_ips(v6_val) or '—' }}</code></dd>
+          <dt class="col-sm-2">{{ t("DNS") }}</dt><dd class="col-sm-10"><code>{{ dns_val or '—' }}</code></dd>
+          <dt class="col-sm-2">{{ t("mDNS") }}</dt><dd class="col-sm-10"><code>{{ mdns_val or '—' }}</code></dd>
+          <dt class="col-sm-2">{{ t("IPv6") }}</dt><dd class="col-sm-10"><code>{{ format_ips(v6_val) or '—' }}</code></dd>
         </dl>
       </div>
     </div>
@@ -83,10 +83,10 @@
       <div class="card-header">OPNsense <small class="text-muted">(letzte Sync: {{ format_date(device.opnsense_last_sync) }})</small></div>
       <div class="card-body">
         <dl class="row mb-0">
-          <dt class="col-sm-2">Hostname</dt><dd class="col-sm-10">{{ device.opnsense_hostname or '—' }}</dd>
-          <dt class="col-sm-2">IPv4</dt><dd class="col-sm-10"><code>{{ format_ips(device.opnsense_ipv4) or '—' }}</code></dd>
-          <dt class="col-sm-2">IPv6</dt><dd class="col-sm-10"><code>{{ format_ips(device.opnsense_ipv6) or '—' }}</code></dd>
-          <dt class="col-sm-2">Beschreibung</dt><dd class="col-sm-10">{{ device.opnsense_description or '—' }}</dd>
+          <dt class="col-sm-2">{{ t("Hostname") }}</dt><dd class="col-sm-10">{{ device.opnsense_hostname or '—' }}</dd>
+          <dt class="col-sm-2">{{ t("IPv4") }}</dt><dd class="col-sm-10"><code>{{ format_ips(device.opnsense_ipv4) or '—' }}</code></dd>
+          <dt class="col-sm-2">{{ t("IPv6") }}</dt><dd class="col-sm-10"><code>{{ format_ips(device.opnsense_ipv6) or '—' }}</code></dd>
+          <dt class="col-sm-2">{{ t("Beschreibung") }}</dt><dd class="col-sm-10">{{ device.opnsense_description or '—' }}</dd>
         </dl>
       </div>
     </div>
@@ -98,7 +98,7 @@
 <div class="row mt-4">
   <div class="col-12">
     <div class="card">
-      <div class="card-header">Externe Integrationen <small class="text-muted">(letzte Sync: {{ format_date(device.external_last_sync) }})</small></div>
+      <div class="card-header">{{ t("Externe Integrationen") }}<small class="text-muted">(letzte Sync: {{ format_date(device.external_last_sync) }})</small></div>
       <div class="card-body">
         {{ render_detail(device.external_info, 'external') | safe }}
       </div>
@@ -110,7 +110,7 @@
 <div class="row mt-4">
   <div class="col-12">
     <div class="card">
-      <div class="card-header">OS</div>
+      <div class="card-header">{{ t("OS") }}</div>
       <div class="card-body">
         {{ render_detail(device.os_info, 'os') | safe }}
       </div>
@@ -121,7 +121,7 @@
 <div class="row mt-4">
   <div class="col-12">
     <div class="card">
-      <div class="card-header">Dienste / Ports</div>
+      <div class="card-header">{{ t("Dienste / Ports") }}</div>
       <div class="card-body">
         {{ render_detail(device.services, 'services') | safe }}
       </div>
@@ -133,7 +133,7 @@
 <div class="row mt-4">
   <div class="col-md-6">
     <div class="card">
-      <div class="card-header">HTTP</div>
+      <div class="card-header">{{ t("HTTP") }}</div>
       <div class="card-body">
         {{ render_detail(device.http_info, 'http') | safe }}
       </div>
@@ -141,7 +141,7 @@
   </div>
   <div class="col-md-6">
     <div class="card">
-      <div class="card-header">TLS</div>
+      <div class="card-header">{{ t("TLS") }}</div>
       <div class="card-body">
         {{ render_detail(device.tls_info, 'tls') | safe }}
       </div>
@@ -154,7 +154,7 @@
 <div class="row mt-4">
   <div class="col-12">
     <div class="card">
-      <div class="card-header">Netzwerk-Protokolle (UPnP / SMB)</div>
+      <div class="card-header">{{ t("Netzwerk-Protokolle (UPnP / SMB)") }}</div>
       <div class="card-body">
         {{ render_detail(device.network_info, 'network') | safe }}
       </div>
@@ -163,7 +163,7 @@
 </div>
 {% endif %}
 
-<h5 class="mt-4">Verlauf</h5>
+<h5 class="mt-4">{{ t("Verlauf") }}</h5>
 {% if chart_data %}
 <div class="card mb-3">
   <div class="card-body">
@@ -178,19 +178,19 @@ const typeMap = {arp:1, detail:2, offline:0};
 const data = raw.map(r => typeMap[r.type] ?? 1);
 new Chart(document.getElementById('historyChart'), {
   type: 'line',
-  data: {labels: labels, datasets: [{label: 'Scan Events', data: data, stepped:true, borderColor:'#0d6efd', backgroundColor:'rgba(13,110,253,0.1)', fill:true, pointRadius:3}]},
-  options: {responsive:true, plugins:{legend:{display:false}}, scales:{y:{min:0, max:2, ticks:{callback:v=>['offline','arp','detail'][v]||v}}, x:{ticks:{maxTicksLimit:8, maxRotation:45}}}}
+  data: {labels: labels, datasets: [{label: '{{ t("Scan Events") }}', data: data, stepped:true, borderColor:'#0d6efd', backgroundColor:'rgba(13,110,253,0.1)', fill:true, pointRadius:3}]},
+  options: {responsive:true, plugins:{legend:{display:false}}, scales:{y:{min:0, max:2, ticks:{callback:v=>['{{ t("offline") }}','arp','detail'][v]||v}}, x:{ticks:{maxTicksLimit:8, maxRotation:45}}}}
 });
 </script>
 {% endif %}
 <div class="table-responsive">
   <table class="table table-sm">
-    <thead><tr><th>Zeit</th><th>Typ</th><th>IP</th></tr></thead>
+    <thead><tr><th>{{ t("Zeit") }}</th><th>{{ t("Typ") }}</th><th>IP</th></tr></thead>
     <tbody>
       {% for h in history %}
-      <tr><td><small>{{ format_date(h.ts) }}</small></td><td>{{ {'arp':'ARP-Scan','detail':'Detailscan','profile:quick':'Schnellscan','profile:detail':'Detailscan','profile:full':'Vollscan','offline':'Offline'}.get(h.scan_type, h.scan_type) }}</td><td><code>{{ h.ip or '—' }}</code></td></tr>
+      <tr><td><small>{{ format_date(h.ts) }}</small></td><td>{{ {'arp':t('ARP-Scan'),'detail':t('Detailscan'),'profile:quick':t('Schnellscan'),'profile:detail':t('Detailscan'),'profile:full':t('Vollscan'),'offline':t('Offline')}.get(h.scan_type, h.scan_type) }}</td><td><code>{{ h.ip or '—' }}</code></td></tr>
       {% else %}
-      <tr><td colspan="3" class="text-muted text-center">keine Einträge</td></tr>
+      <tr><td colspan="3" class="text-muted text-center">{{ t("keine Einträge") }}</td></tr>
       {% endfor %}
     </tbody>
   </table>

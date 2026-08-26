@@ -1,24 +1,24 @@
 {% extends "base.html" %}
-{% block title %}Geräte – Netwatcher{% endblock %}
+{% block title %}{{ t("Geräte – Netwatcher") }}{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-  <h3 class="mb-0">Geräte ({{ total }})</h3>
+  <h3 class="mb-0">{{ t("Geräte") }} ({{ total }})</h3>
   <div class="btn-group">
     <form method="post" action="{{ url_for('profile_scan_now') }}" class="d-flex align-items-center me-1">
-      <label class="visually-hidden" for="scan-profile">Scan-Profil</label>
-      <select class="form-select form-select-sm" id="scan-profile" name="profile" title="Scan-Profil">
-        <option value="quick">Schnellscan</option>
-        <option value="detail" selected>Detailscan</option>
-        <option value="full">Vollscan</option>
+      <label class="visually-hidden" for="scan-profile">{{ t("Scan-Profil") }}</label>
+      <select class="form-select form-select-sm" id="scan-profile" name="profile" title="{{ t("Scan-Profil") }}">
+        <option value="quick">{{ t("Schnellscan") }}</option>
+        <option value="detail" selected>{{ t("Detailscan") }}</option>
+        <option value="full">{{ t("Vollscan") }}</option>
       </select>
-      <button class="btn btn-outline-primary btn-sm ms-1">Start</button>
+      <button class="btn btn-outline-primary btn-sm ms-1">{{ t("Start") }}</button>
     </form>
     <div class="dropdown">
       <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">
-        Spalten
+        {{ t("Spalten") }}
       </button>
        <ul class="dropdown-menu" id="col-selector">
-         {% for col, label in [('ip','IPv4'),('opnsense_ipv6','IPv6'),('mac','MAC'),('hostname','Hostname'),('vendor','Hersteller'),('name','Name'),('status','Status'),('tags','Tags'),('notes','Notizen'),('first_seen','Erstmals gesehen'),('last_seen','Zuletzt gesehen')] %}
+         {% for col, label in [('ip','IPv4'),('opnsense_ipv6','IPv6'),('mac','MAC'),('hostname',t('Hostname')),('vendor',t('Hersteller')),('name',t('Name')),('status',t('Status')),('tags',t('Tags')),('notes',t('Notizen')),('first_seen',t('Erstmals gesehen')),('last_seen',t('Zuletzt gesehen'))] %}
         <li>
           <label class="dropdown-item d-flex align-items-center gap-2">
             <input type="checkbox" data-col="{{ col }}"> {{ label }}
@@ -35,33 +35,33 @@
 {% if stats is defined %}
 <div class="row g-2 mb-3">
   <div class="col-6 col-md-2">
-    <a href="{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', sort=sort, dir=dir, page=1, page_size=page_size) }}" class="card text-center h-100 text-decoration-none {% if not status_filter %}border-primary bg-primary bg-opacity-10 shadow{% endif %}" title="Alle Filter zurücksetzen">
-      <div class="card-body py-2"><div class="h5 mb-0">{{ stats.total_global }}</div><small class="text-muted">Gesamt (Alle)</small></div>
+    <a href="{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', sort=sort, dir=dir, page=1, page_size=page_size) }}" class="card text-center h-100 text-decoration-none {% if not status_filter %}border-primary bg-primary bg-opacity-10 shadow{% endif %}" title="{{ t("Alle Filter zurücksetzen") }}">
+      <div class="card-body py-2"><div class="h5 mb-0">{{ stats.total_global }}</div><small class="text-muted">{{ t("Gesamt (Alle)") }}</small></div>
     </a>
   </div>
   <div class="col-6 col-md-2">
     <a href="{% if status_filter=='known' %}{{ url_for('devices', q=search, vendor=vendor_filter, tag=tag_filter or '', sort=sort, dir=dir, page=1, page_size=page_size) }}{% else %}{{ url_for('devices', q=search, vendor=vendor_filter, tag=tag_filter or '', filter='known', sort=sort, dir=dir, page=1, page_size=page_size) }}{% endif %}" class="card text-center h-100 text-decoration-none border-success {% if status_filter=='known' %}bg-success bg-opacity-25 shadow{% endif %}">
-      <div class="card-body py-2"><div class="h5 mb-0 text-success">{{ stats.known }}</div><small class="text-muted">Bekannt</small></div>
+      <div class="card-body py-2"><div class="h5 mb-0 text-success">{{ stats.known }}</div><small class="text-muted">{{ t("Bekannt") }}</small></div>
     </a>
   </div>
   <div class="col-6 col-md-2">
     <a href="{% if status_filter=='unknown' %}{{ url_for('devices', q=search, vendor=vendor_filter, tag=tag_filter or '', sort=sort, dir=dir, page=1, page_size=page_size) }}{% else %}{{ url_for('devices', q=search, vendor=vendor_filter, tag=tag_filter or '', filter='unknown', sort=sort, dir=dir, page=1, page_size=page_size) }}{% endif %}" class="card text-center h-100 text-decoration-none border-warning {% if status_filter=='unknown' %}bg-warning bg-opacity-25 shadow{% endif %}">
-      <div class="card-body py-2"><div class="h5 mb-0 text-warning">{{ stats.unknown }}</div><small class="text-muted">Unbekannt</small></div>
+      <div class="card-body py-2"><div class="h5 mb-0 text-warning">{{ stats.unknown }}</div><small class="text-muted">{{ t("Unbekannt") }}</small></div>
     </a>
   </div>
   <div class="col-6 col-md-2">
     <a href="{% if status_filter=='offline' %}{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', sort=sort, dir=dir, page=1, page_size=page_size) }}{% else %}{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', filter='offline', sort=sort, dir=dir, page=1, page_size=page_size) }}{% endif %}" class="card text-center h-100 text-decoration-none {% if status_filter=='offline' %}bg-danger bg-opacity-25 shadow border-danger{% elif stats.stale>0 %}border-danger{% endif %}">
-      <div class="card-body py-2"><div class="h5 mb-0 {% if status_filter=='offline' %}text-danger fw-bold{% elif stats.stale>0 %}text-danger{% endif %}">{{ stats.stale }}</div><small class="text-muted">Offline &gt;{{ stale_hours }}h</small></div>
+      <div class="card-body py-2"><div class="h5 mb-0 {% if status_filter=='offline' %}text-danger fw-bold{% elif stats.stale>0 %}text-danger{% endif %}">{{ stats.stale }}</div><small class="text-muted">{{ t("Offline >") }}{{ stale_hours }}h</small></div>
     </a>
   </div>
   <div class="col-6 col-md-2">
     <a href="{% if status_filter=='new' %}{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', sort=sort, dir=dir, page=1, page_size=page_size) }}{% else %}{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', filter='new', sort=sort, dir=dir, page=1, page_size=page_size) }}{% endif %}" class="card text-center h-100 text-decoration-none border-info {% if status_filter=='new' %}bg-info bg-opacity-25 shadow{% endif %}">
-      <div class="card-body py-2"><div class="h5 mb-0 text-info">{{ stats.new_24h }}</div><small class="text-muted">Neu 24h</small></div>
+      <div class="card-body py-2"><div class="h5 mb-0 text-info">{{ stats.new_24h }}</div><small class="text-muted">{{ t("Neu 24h") }}</small></div>
     </a>
   </div>
   <div class="col-6 col-md-2">
     <a href="{% if status_filter=='duplicate' %}{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', sort=sort, dir=dir, page=1, page_size=page_size) }}{% else %}{{ url_for('devices', q=search, known=known_filter, vendor=vendor_filter, tag=tag_filter or '', filter='duplicate', sort=sort, dir=dir, page=1, page_size=page_size) }}{% endif %}" class="card text-center h-100 text-decoration-none {% if status_filter=='duplicate' %}bg-warning bg-opacity-25 shadow border-warning{% elif stats.duplicate_ips>0 %}border-warning{% endif %}">
-      <div class="card-body py-2"><div class="h5 mb-0 {% if status_filter=='duplicate' %}text-warning fw-bold{% elif stats.duplicate_ips>0 %}text-warning{% endif %}">{{ stats.duplicate_ips }}</div><small class="text-muted">Doppelte IPs</small></div>
+      <div class="card-body py-2"><div class="h5 mb-0 {% if status_filter=='duplicate' %}text-warning fw-bold{% elif stats.duplicate_ips>0 %}text-warning{% endif %}">{{ stats.duplicate_ips }}</div><small class="text-muted">{{ t("Doppelte IPs") }}</small></div>
     </a>
   </div>
 </div>
@@ -69,44 +69,44 @@
 
 <form method="get" class="row g-2 mb-2">
   <div class="col-md-2">
-    <input type="text" name="q" class="form-control form-control-sm" placeholder="Suche / CIDR (10.0.0.0/24)" value="{{ search }}">
+    <input type="text" name="q" class="form-control form-control-sm" placeholder="{{ t("Suche / CIDR (10.0.0.0/24)") }}" value="{{ search }}">
   </div>
   <div class="col-md-2">
-    <input type="text" name="vendor" list="vendorList" class="form-control form-control-sm" placeholder="Hersteller" value="{{ vendor_filter }}">
+    <input type="text" name="vendor" list="vendorList" class="form-control form-control-sm" placeholder="{{ t("Hersteller") }}" value="{{ vendor_filter }}">
     <datalist id="vendorList">
       {% for v in vendors_list or [] %}<option value="{{ v.vendor }}">{% endfor %}
     </datalist>
   </div>
   <div class="col-md-2">
     <select name="tag" class="form-select form-select-sm">
-      <option value="">alle Tags</option>
-      {% for t in all_tags or [] %}
-      <option value="{{ t.name }}" {% if tag_filter == t.name %}selected{% endif %}>{{ t.name }} ({{ t.device_count }})</option>
+      <option value="">{{ t("alle Tags") }}</option>
+      {% for tag_item in all_tags or [] %}
+      <option value="{{ tag_item.name }}" {% if tag_filter == t.name %}selected{% endif %}>{{ tag_item.name }} ({{ tag_item.device_count }})</option>
       {% endfor %}
     </select>
   </div>
   <div class="col-md-2">
     <select name="known" class="form-select form-select-sm">
-      <option value="">alle</option>
-      <option value="1" {% if known_filter == '1' %}selected{% endif %}>bekannt</option>
-      <option value="0" {% if known_filter == '0' %}selected{% endif %}>unbekannt</option>
+      <option value="">{{ t("alle") }}</option>
+      <option value="1" {% if known_filter == '1' %}selected{% endif %}>{{ t("bekannt") }}</option>
+      <option value="0" {% if known_filter == '0' %}selected{% endif %}>{{ t("unbekannt") }}</option>
     </select>
   </div>
   <div class="col-md-2">
     <select name="sort" class="form-select form-select-sm">
-      {% for s, label in [('first_seen','Erstmals gesehen'),('last_seen','Zuletzt gesehen'),('mac','MAC'),('ip_last','IPv4'),('hostname','Hostname'),('vendor','Hersteller'),('name','Name')] %}
+      {% for s, label in [('first_seen',t('Erstmals gesehen')),('last_seen',t('Zuletzt gesehen')),('mac','MAC'),('ip_last','IPv4'),('hostname',t('Hostname')),('vendor',t('Hersteller')),('name',t('Name'))] %}
         <option value="{{ s }}" {% if sort == s %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
   </div>
   <div class="col-md-1">
     <select name="dir" class="form-select form-select-sm">
-      <option value="desc" {% if dir == 'desc' %}selected{% endif %}>absteigend</option>
-      <option value="asc" {% if dir == 'asc' %}selected{% endif %}>aufsteigend</option>
+      <option value="desc" {% if dir == 'desc' %}selected{% endif %}>{{ t("absteigend") }}</option>
+      <option value="asc" {% if dir == 'asc' %}selected{% endif %}>{{ t("aufsteigend") }}</option>
     </select>
   </div>
   <div class="col-md-1">
-    <button class="btn btn-primary btn-sm w-100">Filter</button>
+    <button class="btn btn-primary btn-sm w-100">{{ t("Filter") }}</button>
   </div>
 </form>
 
@@ -120,7 +120,7 @@
     </li>
   {% endfor %}
 </ul></nav>
-<label class="visually-hidden" for="page-size">Einträge pro Seite</label>
+<label class="visually-hidden" for="page-size">{{ t("Einträge pro Seite") }}</label>
 <select id="page-size" class="form-select form-select-sm" style="width:auto" onchange="changePageSize(this.value)">
   {% for size in [20, 50, 100, 200] %}
     <option value="{{ size }}" {% if page_size == size %}selected{% endif %}>{{ size }}</option>
@@ -132,10 +132,10 @@
 
 <div class="mb-2 d-flex justify-content-between align-items-center">
   <div class="d-flex gap-2">
-    <button class="btn btn-outline-primary btn-sm edit-toggle-btn" type="button" onclick="toggleEditMode()">Bearbeiten</button>
+    <button class="btn btn-outline-primary btn-sm edit-toggle-btn" type="button" onclick="toggleEditMode()">{{ t("Bearbeiten") }}</button>
     <div class="d-flex gap-2 edit-controls-row" hidden>
-      <button class="btn btn-success btn-sm" type="submit" form="device-form">Speichern</button>
-      <button class="btn btn-outline-secondary btn-sm" type="button" onclick="toggleEditMode()">Abbrechen</button>
+      <button class="btn btn-success btn-sm" type="submit" form="device-form">{{ t("Speichern") }}</button>
+      <button class="btn btn-outline-secondary btn-sm" type="button" onclick="toggleEditMode()">{{ t("Abbrechen") }}</button>
     </div>
   </div>
   {{ pagination }}
@@ -159,14 +159,14 @@
           <th data-col="ip">IPv4</th>
           <th data-col="opnsense_ipv6">IPv6</th>
           <th data-col="mac">MAC</th>
-          <th data-col="hostname">Hostname</th>
-          <th data-col="vendor">Hersteller</th>
-          <th data-col="name">Name</th>
-          <th data-col="status">Status</th>
-          <th data-col="tags">Tags</th>
-          <th data-col="notes">Notizen</th>
-          <th data-col="first_seen">Erstmals gesehen</th>
-          <th data-col="last_seen">Zuletzt gesehen</th>
+          <th data-col="hostname">{{ t("Hostname") }}</th>
+          <th data-col="vendor">{{ t("Hersteller") }}</th>
+          <th data-col="name">{{ t("Name") }}</th>
+          <th data-col="status">{{ t("Status") }}</th>
+          <th data-col="tags">{{ t("Tags") }}</th>
+          <th data-col="notes">{{ t("Notizen") }}</th>
+          <th data-col="first_seen">{{ t("Erstmals gesehen") }}</th>
+          <th data-col="last_seen">{{ t("Zuletzt gesehen") }}</th>
         </tr>
       </thead>
       <tbody>
@@ -182,16 +182,16 @@
             <span class="edit-mode d-flex gap-1" hidden>
               <input type="text" class="form-control form-control-sm name-input" name="name_{{ d.id }}" value="{{ d.name or '' }}">
               {% if d.hostname %}
-              <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 copy-hostname-btn" title="Hostname übernehmen">&larr;</button>
+              <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 copy-hostname-btn" title="{{ t("Hostname übernehmen") }}">&larr;</button>
               {% endif %}
             </span>
           </td>
           <td data-col="status">
             <span class="view-mode">
               {% if d.known %}
-                <span class="marker-known">bekannt</span>
+                <span class="marker-known">{{ t("bekannt") }}</span>
               {% else %}
-                <span class="marker-unknown">unbekannt</span>
+                <span class="marker-unknown">{{ t("unbekannt") }}</span>
               {% endif %}
             </span>
             <span class="edit-mode" hidden>
@@ -200,7 +200,7 @@
             </span>
           </td>
           <td data-col="tags">
-            <span class="view-mode">{% for t in d.tags or [] %}<span class="badge bg-info me-1">{{ t }}</span>{% else %}—{% endfor %}</span>
+            <span class="view-mode">{% for tag_name in d.tags or [] %}<span class="badge bg-info me-1">{{ tag_name }}</span>{% else %}—{% endfor %}</span>
             <input type="text" class="form-control form-control-sm edit-mode" hidden name="tags_{{ d.id }}" value="{{ (d.tags or []) | join(', ') }}" placeholder="iot, gast">
           </td>
           <td data-col="notes">
@@ -211,7 +211,7 @@
           <td data-col="last_seen"><small>{{ format_date(d.last_seen) }}</small></td>
         </tr>
         {% else %}
-        <tr><td colspan="11" class="text-center text-muted">Keine Geräte gefunden.</td></tr>
+        <tr><td colspan="11" class="text-center text-muted">{{ t("Keine Geräte gefunden.") }}</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -220,10 +220,10 @@
 
 <div class="mt-2 d-flex justify-content-between align-items-center">
   <div class="d-flex gap-2">
-    <button class="btn btn-outline-primary btn-sm edit-toggle-btn" type="button" onclick="toggleEditMode()">Bearbeiten</button>
+    <button class="btn btn-outline-primary btn-sm edit-toggle-btn" type="button" onclick="toggleEditMode()">{{ t("Bearbeiten") }}</button>
     <div class="d-flex gap-2 edit-controls-row" hidden>
-      <button class="btn btn-success btn-sm" type="submit" form="device-form">Speichern</button>
-      <button class="btn btn-outline-secondary btn-sm" type="button" onclick="toggleEditMode()">Abbrechen</button>
+      <button class="btn btn-success btn-sm" type="submit" form="device-form">{{ t("Speichern") }}</button>
+      <button class="btn btn-outline-secondary btn-sm" type="button" onclick="toggleEditMode()">{{ t("Abbrechen") }}</button>
     </div>
   </div>
   {{ pagination }}

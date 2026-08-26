@@ -8,7 +8,19 @@ import requests
 
 from . import db
 
+from .translations import gettext as tr
+
 log = logging.getLogger(__name__)
+
+def _lang(db_path: str | None = None) -> str:
+    try:
+        cfg = db.get_config(db_path)
+        lang = cfg.get("language", "de").strip().lower()
+        if lang in ("de", "en"):
+            return lang
+    except Exception:
+        pass
+    return "de"
 
 
 def _gotify_settings(db_path: str | None = None) -> tuple[str, str]:
@@ -55,15 +67,16 @@ def notify_new_device(
     vendor: str | None,
     db_path: str | None = None,
 ) -> bool:
-    vendor_txt = vendor or "unbekannt"
+    lang = _lang(db_path)
+    vendor_txt = vendor or tr("unbekannt", lang)
     msg = (
-        f"Neues Gerät im Netzwerk entdeckt:\n\n"
+        f"{tr('Neues Gerät im Netzwerk entdeckt:', lang)}\n\n"
         f"IP: {ip}\n"
         f"MAC: {mac}\n"
-        f"Hersteller: {vendor_txt}\n"
+        f"{tr('Hersteller:', lang)} {vendor_txt}\n"
     )
     return send(
-        title="Netwatcher – neues Gerät",
+        title=tr("Netwatcher – neues Gerät", lang),
         message=msg,
         priority=5,
         db_path=db_path,
@@ -79,16 +92,17 @@ def notify_offline_device(
     threshold_hours: int,
     db_path: str | None = None,
 ) -> bool:
-    vendor_txt = vendor or "unbekannt"
+    lang = _lang(db_path)
+    vendor_txt = vendor or tr("unbekannt", lang)
     msg = (
-        f"Gerät ist offline (seit >{threshold_hours}h nicht gesehen):\n\n"
+        f"{tr('Gerät ist offline (seit >', lang)}{threshold_hours}{tr('h nicht gesehen):', lang)}\n\n"
         f"IP: {ip}\n"
         f"MAC: {mac}\n"
-        f"Hersteller: {vendor_txt}\n"
-        f"Zuletzt gesehen: {last_seen or 'unbekannt'}\n"
+        f"{tr('Hersteller:', lang)} {vendor_txt}\n"
+        f"{tr('Zuletzt gesehen:', lang)} {last_seen or tr('unbekannt', lang)}\n"
     )
     return send(
-        title="Netwatcher – Gerät offline",
+        title=tr("Netwatcher – Gerät offline", lang),
         message=msg,
         priority=6,
         db_path=db_path,
@@ -102,15 +116,16 @@ def notify_port_change(
     new_ports: list[dict[str, Any]],
     db_path: str | None = None,
 ) -> bool:
+    lang = _lang(db_path)
     ports_txt = ", ".join(f"{p.get('port')}/{p.get('proto','tcp')} ({p.get('service') or '?'})" for p in new_ports)
     msg = (
-        f"Neue offene Ports erkannt:\n\n"
+        f"{tr('Neue offene Ports erkannt:', lang)}\n\n"
         f"IP: {ip}\n"
         f"MAC: {mac}\n"
-        f"Ports: {ports_txt}\n"
+        f"{tr('Ports:', lang)} {ports_txt}\n"
     )
     return send(
-        title="Netwatcher – neue Ports",
+        title=tr("Netwatcher – neue Ports", lang),
         message=msg,
         priority=7,
         db_path=db_path,

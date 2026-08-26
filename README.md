@@ -1,62 +1,64 @@
 # Netwatcher
 
-Netzwerk-Geräte-Scanner für den Einsatz in einem Proxmox-LXC (Debian 13 / Trixie).
-Scanned alle 5 Minuten das lokale Netzwerk nach neuen Geräten (`arp-scan`),
-führt alle 6 Stunden Detail-Scans (`nmap -O -sV`) durch, speichert alles in SQLite
-und bietet eine Web-UI zur Ansicht/Suche/Filter/Export sowie Konfiguration.
-Neu gefundene Geräte lösen eine Gotify-Benachrichtigung aus.
+Network device scanner for Proxmox LXC (Debian 13 / Trixie).
+Scans the local network every 5 minutes for new devices (`arp-scan`),
+runs detailed scans (`nmap -O -sV`) every 6 hours, stores everything in SQLite
+and provides a web UI for viewing, searching, filtering, exporting and configuration.
+Newly discovered devices trigger a Gotify notification.
 
-## Voraussetzungen (im LXC)
+Language: English (German version: [README.de.md](README.de.md)) — UI supports DE/EN with browser auto-detection and cookie persistence (switch via navbar).
+
+## Requirements (in LXC)
 
 - Debian 13 (Trixie) – Python 3.12+
-- `arp-scan`, `nmap`, `sudo` (Container braucht `CAP_NET_RAW`)
+- `arp-scan`, `nmap`, `sudo` (container needs `CAP_NET_RAW`)
 - `python3-venv`
 
-> LXC muss `CAP_NET_RAW` erlaubt haben, sonst kann `arp-scan` keine Layer-2-
-> Pakete senden. In der Proxmox-Konfiguration des Containers (`/etc/pve/lxc/CTID.conf`)
-> sicherstellen, dass kein `lxc.cap.drop` `net_raw` enthält. Unprivileged
-> Container benötigen zusätzlich `/dev/net/just_network_access` – meist
-> reicht `CAP_NET_RAW` bis `25` verfügbar.
+> LXC must allow `CAP_NET_RAW`, otherwise `arp-scan` cannot send Layer-2
+> packets. In the Proxmox container config (`/etc/pve/lxc/CTID.conf`)
+> ensure no `lxc.cap.drop` contains `net_raw`. Unprivileged
+> containers additionally need `/dev/net/just_network_access` – usually
+> `CAP_NET_RAW` up to `25` is sufficient.
 
-## Installation (automatisch)
+## Installation (automatic)
 
-Der Installer `scripts/install.sh` führt alle Schritte automatisiert aus:
+The installer `scripts/install.sh` performs all steps automatically:
 
 ```sh
-# als root im LXC
+# as root in LXC
 bash scripts/install.sh
 ```
 
-Der Installer fragt interaktiv nach:
-- System-User (Default: `netwatcher`)
-- Verzeichnisse (Default: `/opt/netwatcher`)
-- Web-UI Host/Port
-- Admin-Benutzername und Passwort
+The installer asks interactively for:
+- System user (default: `netwatcher`)
+- Directories (default: `/opt/netwatcher`)
+- Web UI host/port
+- Admin username and password
 
-Anschließend sind alle systemd-Units aktiv und die Web-UI erreichbar.
+Afterwards all systemd units are active and the web UI is reachable.
 
-**Non-interaktive Installation** (CI/Automatisierung):
+**Non-interactive installation** (CI/automation):
 
 ```sh
 INTERACTIVE=0 bash scripts/install.sh
 ```
 
-**Nach einem Code-Update nur Units + Web-Service aktualisieren:**
+**After a code update, only update units + web service:**
 
 ```sh
 bash scripts/install.sh --update
 ```
 
-**De-Installation:**
+**Uninstall:**
 
 ```sh
 bash scripts/install.sh --uninstall
 ```
 
-## Manuelle Installation
+## Manual installation
 
 ```sh
-# als root im LXC
+# as root in LXC
 apt update
 apt install -y python3-venv python3-pip arp-scan nmap sudo
 
@@ -82,12 +84,12 @@ sudo -u netwatcher bash -lc "
 "
 ```
 
-## systemd-Units (manuell)
+## systemd units (manual)
 
-Die Templates in `scripts/` enthalten Platzhalter (`__NETWATCHER_USER__` etc.).
-Der `install.sh`-Installer befüllt diese automatisch. Für manuelle Installation:
+Templates in `scripts/` contain placeholders (`__NETWATCHER_USER__` etc.).
+The `install.sh` installer fills them automatically. For manual installation:
 
-| Platzhalter | Beispiel |
+| Placeholder | Example |
 |---|---|
 | `__NETWATCHER_USER__` | `netwatcher` |
 | `__NETWATCHER_DIR__` | `/opt/netwatcher/app` |
@@ -95,12 +97,12 @@ Der `install.sh`-Installer befüllt diese automatisch. Für manuelle Installatio
 | `__NETWATCHER_DB_DIR__` | `/opt/netwatcher/data` |
 | `__NETWATCHER_BIN__` | `/opt/netwatcher/app/.venv/bin/python -m netwatcher` |
 | `__GUNICORN_BIN__` | `/opt/netwatcher/app/.venv/bin/gunicorn` |
-| `__NETWATCHER_SECRET__` | `<Secret aus Step Setup>` |
+| `__NETWATCHER_SECRET__` | `<Secret from Setup step>` |
 | `__WEB_BIND__` | `0.0.0.0` |
 | `__WEB_PORT__` | `5000` |
 
 ```sh
-# Platzhalter via sed ersetzen (Beispiel: SERVICEFILE ersetzen)
+# Replace placeholders via sed (example: SERVICEFILE)
 SUD_BIN="/opt/netwatcher/app/.venv/bin/python -m netwatcher"
 for f in scripts/netwatcher-*.service; do
   sed -e "s|__NETWATCHER_USER__|netwatcher|g" \
@@ -125,34 +127,36 @@ systemctl enable --now netwatcher-scan.timer
 systemctl enable --now netwatcher-detail.timer
 ```
 
-## Bedienung
+## Usage
 
-- **Web-UI**: `http://<lxc-ip>:5000/`
-- Login mit angelegtem Benutzer
-- Geräte: suchen/filtern/sortieren, Spalten ein-/ausblenden, inline bearbeiten (Name/Status/Notizen)
-- Export: CSV/JSON über Buttons in der Geräte-Liste
-- Konfiguration: IP-Bereich, Interface, Scan-Intervall, Detail-Scan alle 6h, DNS/mDNS/IPv6/HTTP/TLS/UPnP/SMB aktivieren, Gotify, OPNsense-Sync, Datumsformat
-- Externe Integrationen: arpwatch (`/var/lib/arpwatch/arp.dat`), LibreNMS REST-API und Greenbone-Report-URL; alle sind optional und über die Konfiguration synchronisierbar
-- LibreNMS und Greenbone sind standardmäßig ausgeblendet. Aktivierung erfolgt serverseitig mit `NETWATCHER_REMOTE_INTEGRATIONS=1` beim Installer beziehungsweise beim systemd-Update.
-- "Jetzt scannen" / "Detail-Scan" triggert manuelle Scans
-- Scan-Profile: Schnellscan, Detailscan und Vollscan (alle Ports) über die Geräteliste
-- OPNsense-Dnsmasq-Integration: statische DHCP-Hosts und aktive Leases über die API auslesen, IPv4/IPv6 zusammenführen und per MAC abgleichen
-- Herstellerseite mit Anzahl der Geräte, Suche, Sortierung und direktem Herstellerfilter in der Geräteliste
+- **Web UI**: `http://<lxc-ip>:5000/`
+- Login with the created user
+- Language: auto-detected from browser (`Accept-Language`), switch via navbar DE/EN, stored in cookie and `language` config (also used for Gotify/MQTT notifications)
+- Devices: search/filter/sort, show/hide columns, inline editing (name/status/notes/tags)
+- Export: CSV/JSON via buttons in device list
+- Configuration: IP range, interface, scan interval, detail scan every 6h, DNS/mDNS/IPv6/HTTP/TLS/UPnP/SMB, Gotify, OPNsense sync, date format (auto from language)
+- External integrations: arpwatch (`/var/lib/arpwatch/arp.dat`), LibreNMS REST API and Greenbone report URL; all optional and syncable via configuration
+- LibreNMS and Greenbone are hidden by default. Enable server-side with `NETWATCHER_REMOTE_INTEGRATIONS=1` during install or systemd update.
+- "Scan now" / "Detail scan" triggers manual scans
+- Scan profiles: Quick, Detail and Full (all ports) via device list
+- OPNsense Dnsmasq integration: read static DHCP hosts and active leases via API, merge IPv4/IPv6 and match by MAC
+- Manufacturers page with device counts, search, sorting and direct manufacturer filter in device list
 
-## CLI-Kommandos
+## CLI commands
 
 ```sh
-python -m netwatcher init-db              # DB initialisieren
-python -m netwatcher add-user <name>     # Web-UI User anlegen
-python -m netwatcher scan                # arp-Scan jetzt (wie timer)
-python -m netwatcher detail-scan         # nmap-Detail für alle Geräte
-python -m netwatcher cleanup-history     # Verlaufseinträge vom Vortag löschen
-python -m netwatcher opnsense-sync       # OPNsense Dnsmasq-Hosts synchronisieren
-python -m netwatcher profile-scan --profile quick   # Top-20-Ports
-python -m netwatcher profile-scan --profile detail  # OS und Dienste
-python -m netwatcher profile-scan --profile full    # alle TCP-Ports
+python -m netwatcher init-db              # initialize DB
+python -m netwatcher add-user <name>      # create web UI user
+python -m netwatcher scan                 # run arp scan now (like timer)
+python -m netwatcher detail-scan          # nmap detail for all devices
+python -m netwatcher cleanup-history      # delete yesterday's history
+python -m netwatcher opnsense-sync        # sync OPNsense Dnsmasq hosts
+python -m netwatcher profile-scan --profile quick   # top 20 ports
+python -m netwatcher profile-scan --profile detail  # OS and services
+python -m netwatcher profile-scan --profile full    # all TCP ports
 python -m netwatcher integrations-sync              # arpwatch, LibreNMS, Greenbone
-python -m netwatcher serve               # Flask dev-server (nur Test)
+python -m netwatcher mqtt-sync                      # publish all devices to MQTT
+python -m netwatcher serve                          # Flask dev server (test only)
 ```
 
 ## Tests
@@ -162,22 +166,23 @@ python -m netwatcher serve               # Flask dev-server (nur Test)
 .venv/bin/python -m pytest tests/ -v
 ```
 
-Tests laufen vollständig offline (arp-scan-Fixtures statt Echt-Scans,
-Gotify-Endpoint wird gemockt).
+Tests run fully offline (arp-scan fixtures instead of real scans,
+Gotify endpoint is mocked).
 
-## Datenbank-Schema
+## Database schema
 
-Siehe `netwatcher/db.py`. Die Tabellen:
-- `devices`: alle jemals gefundenen Geräte (eindeutig über MAC)
-- `scan_history`: jeder Scan-Eintrag pro Gerät + Typ (`arp`/`detail`)
-- `config`: Key/Value-Konfig (in Web-UI editierbar)
-- `users`: Web-UI-Logins (bcrypt-Hashes)
+See `netwatcher/db.py`. Tables:
+- `devices`: all ever found devices (unique by MAC)
+- `scan_history`: each scan per device + type (`arp`/`detail`/`offline`)
+- `config`: key/value config (editable in web UI, includes `language`)
+- `users`: web UI logins (bcrypt hashes)
+- `tags` / `device_tags`: device grouping (many-to-many)
 
 ## Gotify
 
-In der Web-UI unter *Konfiguration*:
-- `Gotify Server URL` (z.B. `https://gotify.example.com`)
-- `App Token` (Gotify-App-Token, nicht Client-Token!)
-- "Test-Nachricht senden" prüft die Verbindung
+In the web UI under *Configuration*:
+- `Gotify Server URL` (e.g. `https://gotify.example.com`)
+- `App Token` (Gotify app token, not client token!)
+- "Send test message" checks the connection
 
-Bei neu gefundenen Geräten wird eine Nachricht mit IP/MAC/Hersteller versandt.
+For new devices, offline devices or new ports a message with IP/MAC/manufacturer is sent (language per `language` config).

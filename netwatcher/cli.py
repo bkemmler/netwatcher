@@ -12,7 +12,7 @@ from . import db, scanner
 
 def cmd_init_db(args: argparse.Namespace) -> None:
     path = db.init_db(args.db)
-    print(f"DB initialisiert: {path}")
+    print(f"DB initialized: {path}")
 
 
 def cmd_add_user(args: argparse.Namespace) -> None:
@@ -21,44 +21,44 @@ def cmd_add_user(args: argparse.Namespace) -> None:
     username = args.username
     password = args.password
     if not password:
-        password = getpass.getpass("Passwort: ")
+        password = getpass.getpass("Password: ")
         if not password:
-            print("Passwort erforderlich", file=sys.stderr)
-        if password != getpass.getpass("wiederholen: "):
-            print("Passwörter stimmen nicht überein", file=sys.stderr)
+            print("Password required", file=sys.stderr)
+        if password != getpass.getpass("repeat: "):
+            print("Passwords do not match", file=sys.stderr)
             sys.exit(1)
     if db.get_user(username, args.db):
-        print(f"Benutzer '{username}' existiert bereits", file=sys.stderr)
+        print(f"User '{username}' already exists", file=sys.stderr)
         sys.exit(1)
     pw_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
     db.add_user(username, pw_hash, args.db)
-    print(f"Benutzer '{username}' angelegt")
+    print(f"User '{username}' created")
 
 
 def cmd_scan(args: argparse.Namespace) -> None:
     summary = scanner.run_scan(args.db)
     print(
-        f"Scan ok: {summary['total']} Geräte gesamt, "
-        f"{summary['new']} neu (Macs: {', '.join(summary['new_macs']) or 'keine'})."
+        f"Scan ok: {summary['total']} devices total, "
+        f"{summary['new']} new (Macs: {', '.join(summary['new_macs']) or 'none'})."
     )
 
 
 def cmd_detail_scan(args: argparse.Namespace) -> None:
     summary = scanner.run_detail_scan_for_all(args.db)
     print(
-        f"Detail-Scan ok: {summary['updated']} aktualisiert von "
-        f"{summary['scanned']} Geräten."
+        f"Detail scan ok: {summary['updated']} updated of "
+        f"{summary['scanned']} devices."
     )
 
 
 def cmd_cleanup_history(args: argparse.Namespace) -> None:
     deleted = db.cleanup_old_history(args.db)
-    print(f"Verlauf bereinigt: {deleted} Einträge gelöscht.")
+    print(f"History cleaned: {deleted} entries deleted.")
 
 
 def cmd_opnsense_sync(args: argparse.Namespace) -> None:
     synced = scanner.sync_opnsense(args.db)
-    print(f"OPNsense-Sync: {synced} Geräte synchronisiert.")
+    print(f"OPNsense sync: {synced} devices synchronized.")
 
 
 def cmd_profile_scan(args: argparse.Namespace) -> None:
@@ -71,7 +71,7 @@ def cmd_profile_scan(args: argparse.Namespace) -> None:
 
 def cmd_integrations_sync(args: argparse.Namespace) -> None:
     counts = scanner.sync_external_integrations(args.db)
-    print("Integrationen synchronisiert: " + ", ".join(
+    print("Integrations synchronized: " + ", ".join(
         f"{key}={value}" for key, value in counts.items()
     ))
 
@@ -79,10 +79,10 @@ def cmd_integrations_sync(args: argparse.Namespace) -> None:
 def cmd_mqtt_sync(args: argparse.Namespace) -> None:
     from . import mqtt
     if not mqtt.is_configured(args.db):
-        print("MQTT nicht konfiguriert oder deaktiviert", file=sys.stderr)
+        print("MQTT not configured or disabled", file=sys.stderr)
         sys.exit(1)
     result = mqtt.publish_all(args.db)
-    print(f"MQTT publiziert: {result.get('published',0)}/{result.get('total',0)} Geräte")
+    print(f"MQTT published: {result.get('published',0)}/{result.get('total',0)} Geräte")
 
 
 def cmd_serve(args: argparse.Namespace) -> None:
@@ -100,42 +100,42 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="netwatcher")
     p.add_argument(
         "--db", default=os.environ.get("NETWATCHER_DB"),
-        help="Pfad zur SQLite-DB (default: ~/.netwatcher/netwatcher.db)",
+        help="Path to SQLite DB (default: ~/.netwatcher/netwatcher.db)",
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sp = sub.add_parser("init-db", help="Datenbank initialisieren")
+    sp = sub.add_parser("init-db", help="Initialize database")
     sp.set_defaults(func=cmd_init_db)
 
-    sp = sub.add_parser("add-user", help="Web-UI Benutzer anlegen")
+    sp = sub.add_parser("add-user", help="Create web UI user")
     sp.add_argument("username")
     sp.add_argument("--password", default=None)
     sp.set_defaults(func=cmd_add_user)
 
-    sp = sub.add_parser("scan", help="arp-scan ausführen")
+    sp = sub.add_parser("scan", help="Run arp-scan")
     sp.set_defaults(func=cmd_scan)
 
-    sp = sub.add_parser("detail-scan", help="nmap Detail-Scan für alle Geräte")
+    sp = sub.add_parser("detail-scan", help="nmap detail scan for all devices")
     sp.set_defaults(func=cmd_detail_scan)
 
-    sp = sub.add_parser("cleanup-history", help="Alte Verlaufseinträge löschen")
+    sp = sub.add_parser("cleanup-history", help="Delete old history entries")
     sp.set_defaults(func=cmd_cleanup_history)
 
-    sp = sub.add_parser("opnsense-sync", help="OPNsense Dnsmasq Hosts synchronisieren")
+    sp = sub.add_parser("opnsense-sync", help="Sync OPNsense Dnsmasq hosts")
     sp.set_defaults(func=cmd_opnsense_sync)
 
-    sp = sub.add_parser("profile-scan", help="Nmap-Scanprofil ausführen")
+    sp = sub.add_parser("profile-scan", help="Run nmap scan profile")
     sp.add_argument("--profile", choices=sorted(scanner.SCAN_PROFILES), default="detail")
-    sp.add_argument("--ip", default=None, help="Nur diese IPv4-Adresse scannen")
+    sp.add_argument("--ip", default=None, help="Only scan this IPv4 address")
     sp.set_defaults(func=cmd_profile_scan)
 
-    sp = sub.add_parser("integrations-sync", help="arpwatch, LibreNMS und Greenbone synchronisieren")
+    sp = sub.add_parser("integrations-sync", help="Sync arpwatch, LibreNMS and Greenbone")
     sp.set_defaults(func=cmd_integrations_sync)
 
-    sp = sub.add_parser("mqtt-sync", help="Alle Geräte an MQTT publizieren (Home Assistant)")
+    sp = sub.add_parser("mqtt-sync", help="Publish all devices to MQTT (Home Assistant)")
     sp.set_defaults(func=cmd_mqtt_sync)
 
-    sp = sub.add_parser("serve", help="Flask dev-server starten")
+    sp = sub.add_parser("serve", help="Start Flask dev server")
     sp.add_argument("--host", default=None)
     sp.add_argument("--port", default=None)
     sp.add_argument("--debug", action="store_true")

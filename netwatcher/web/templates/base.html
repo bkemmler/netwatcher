@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de" data-bs-theme="dark">
+<html lang="{{ current_locale }}" data-bs-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -20,14 +20,20 @@
     </button>
     <div class="collapse navbar-collapse" id="nav">
       <ul class="navbar-nav me-auto">
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('devices') }}">Geräte</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('manufacturers') }}">Hersteller</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('config_page') }}">Konfiguration</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('devices') }}">{{ t("Geräte") }}</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('manufacturers') }}">{{ t("Hersteller") }}</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('config_page') }}">{{ t("Konfiguration") }}</a></li>
       </ul>
-      <ul class="navbar-nav">
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('scan_now') }}">Jetzt scannen</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('detail_scan_now') }}">Detail-Scan</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('logout') }}">Abmelden</a></li>
+      <ul class="navbar-nav align-items-center">
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('scan_now') }}">{{ t("Jetzt scannen") }}</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('detail_scan_now') }}">{{ t("Detail-Scan") }}</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('logout') }}">{{ t("Abmelden") }}</a></li>
+        <li class="nav-item ms-2">
+          <div class="btn-group btn-group-sm" role="group">
+            <a href="?lang=de" class="btn btn-outline-secondary {% if current_locale=='de' %}active{% endif %}">DE</a>
+            <a href="?lang=en" class="btn btn-outline-secondary {% if current_locale=='en' %}active{% endif %}">EN</a>
+          </div>
+        </li>
       </ul>
     </div>
   </div>
