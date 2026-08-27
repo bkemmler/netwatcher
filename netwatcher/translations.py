@@ -221,6 +221,7 @@ TRANSLATIONS = {
         "Ports:": "Ports:",
         "Hersteller:": "Manufacturer:",
         "unbekannt": "unknown",
+        "Leer lassen um Home-Assistant-Discovery zu deaktivieren (nur State/Attributes werden gepublisht).": "Leave empty to disable Home Assistant discovery (only state/attributes will be published).",
         # other
         "Filter": "Filter",
         "Protokoll": "Protocol",

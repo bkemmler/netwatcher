@@ -33,7 +33,7 @@ def _mqtt_config(db_path: str | None = None) -> dict[str, str]:
         "username": cfg.get("mqtt_username", "").strip(),
         "password": cfg.get("mqtt_password", ""),
         "topic_prefix": cfg.get("mqtt_topic_prefix", "netwatcher").strip() or "netwatcher",
-        "discovery_prefix": cfg.get("mqtt_discovery_prefix", "homeassistant").strip() or "homeassistant",
+        "discovery_prefix": cfg.get("mqtt_discovery_prefix", "homeassistant").strip(),
         "client_id": cfg.get("mqtt_client_id", "netwatcher").strip() or "netwatcher",
     }
 
@@ -99,6 +99,10 @@ def publish_device(device: dict[str, Any], is_online: bool = True, db_path: str 
     }
     ok1 = _publish(state_topic, state_payload, retain=True, db_path=db_path)
     ok2 = _publish(attrs_topic, attrs, retain=True, db_path=db_path)
+    # Home Assistant discovery: skip if discovery_prefix empty
+    disc_prefix = (disc_prefix or "").strip().strip("/")
+    if not disc_prefix:
+        return ok1 and ok2
     # Home Assistant discovery: device_tracker
     discovery_topic = f"{disc_prefix}/device_tracker/{prefix}_{mac_id}/config"
     discovery_payload = {

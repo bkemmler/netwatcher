@@ -288,8 +288,8 @@
       </div>
       <div class="col-md-6">
         <label class="form-label">{{ t("Discovery Prefix") }}</label>
-        <input type="text" name="mqtt_discovery_prefix" class="form-control" value="{{ cfg.get('mqtt_discovery_prefix','homeassistant') }}">
-        <div class="form-text">HA Discovery: <code>homeassistant/device_tracker/netwatcher_&lt;mac&gt;/config</code></div>
+        <input type="text" name="mqtt_discovery_prefix" class="form-control" placeholder="homeassistant" value="{{ cfg.get('mqtt_discovery_prefix','homeassistant') }}">
+        <div class="form-text">HA Discovery: <code>homeassistant/device_tracker/netwatcher_&lt;mac&gt;/config</code> — {{ t("Leer lassen um Home-Assistant-Discovery zu deaktivieren (nur State/Attributes werden gepublisht).") }}</div>
       </div>
       <div class="col-12">
         <button class="btn btn-outline-secondary btn-sm" formaction="{{ url_for('mqtt_sync') }}" formmethod="post">{{ t("Jetzt an MQTT publizieren") }}</button>
