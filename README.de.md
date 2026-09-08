@@ -1,15 +1,20 @@
-# Netwatcher
+# Netwatcher (v1.10.0)
 
 Netzwerk-Geräte-Scanner für den Einsatz in einem Proxmox-LXC (Debian 13 / Trixie).
 Scanned alle 5 Minuten das lokale Netzwerk nach neuen Geräten (`arp-scan`),
-führt alle 6 Stunden Detail-Scans (`nmap -O -sV`) durch, speichert alles in SQLite
-und bietet eine Web-UI zur Ansicht/Suche/Filter/Export sowie Konfiguration.
-Neu gefundene Geräte lösen eine Gotify-Benachrichtigung aus.
+führt alle 6 Stunden Detail-Scans (`nmap -O -sV`) durch, synchronisiert
+stündlich OPNsense-Dnsmasq-Daten (konfigurierbar) und alle 15 Minuten die lokale
+arpwatch-Datei. Alles wird in SQLite gespeichert und in einer Web-UI mit
+Suche/Filter/Export sowie Konfiguration dargestellt. Neue, offline oder
+port-veränderte Geräte lösen eine Gotify-Benachrichtigung aus; alle Geräte
+können per MQTT an Home Assistant publiziert werden.
+
+Sprache: Deutsch (englische Version: [README.md](README.md)) — UI unterstützt DE/EN mit Browser-Auto-Erkennung und Cookie-Persistenz (Wechsel über Navbar).
 
 ## Voraussetzungen (im LXC)
 
 - Debian 13 (Trixie) – Python 3.12+
-- `arp-scan`, `nmap`, `sudo` (Container braucht `CAP_NET_RAW`)
+- `arp-scan`, `nmap`, `arpwatch`, `sudo` (Container braucht `CAP_NET_RAW`)
 - `python3-venv`
 
 > LXC muss `CAP_NET_RAW` erlaubt haben, sonst kann `arp-scan` keine Layer-2-
@@ -31,9 +36,11 @@ Der Installer fragt interaktiv nach:
 - System-User (Default: `netwatcher`)
 - Verzeichnisse (Default: `/opt/netwatcher`)
 - Web-UI Host/Port
-- Admin-Benutzername und Passwort
+- Admin-Benutzername und Passwort (min. 12 Zeichen)
 
 Anschließend sind alle systemd-Units aktiv und die Web-UI erreichbar.
+Jeder `install.sh`- / `install.sh --update`-Lauf zieht außerdem fehlende
+Python-Dependencies nach (`pip install --upgrade -r requirements.txt`).
 
 **Non-interaktive Installation** (CI/Automatisierung):
 
@@ -58,7 +65,7 @@ bash scripts/install.sh --uninstall
 ```sh
 # als root im LXC
 apt update
-apt install -y python3-venv python3-pip arp-scan nmap sudo
+apt install -y python3-venv python3-pip arp-scan nmap arpwatch sudo
 
 useradd --system --create-home --home-dir /opt/netwatcher netwatcher
 sudo -u netwatcher git clone <repo-url> /opt/netwatcher/app
@@ -70,16 +77,27 @@ sudo -u netwatcher bash -lc '
 '
 
 export NETWATCHER_DB=/opt/netwatcher/data/netwatcher.db
-export NETWATCHER_SECRET="$(openssl rand -hex 32)"
-mkdir -p /opt/netwatcher/data
-chown -R netwatcher:netwatcher /opt/netwatcher/data
+export NETWATCHER_SECRET="$(openssl rand -hex 32)"  # min. 32 Zeichen, Pflicht
+install -d -m 750 -o netwatcher -g netwatcher /opt/netwatcher/data
 
 sudo -u netwatcher bash -lc "
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  set -a; source /etc/default/netwatcher 2>/dev/null; set +a
   export NETWATCHER_DB=$NETWATCHER_DB
   cd /opt/netwatcher/app
   .venv/bin/python -m netwatcher init-db
-  .venv/bin/python -m netwatcher add-user admin
+  .venv/bin/python -m netwatcher add-user admin  # fragt Passwort ab (min. 12)
 "
+chmod 640 /opt/netwatcher/data/netwatcher.db
+chown netwatcher:netwatcher /opt/netwatcher/data/netwatcher.db
+```
+
+Nicht-interaktives Anlegen ohne Passwort in der Prozessliste:
+
+```sh
+printf '%s' 'geheimes-passwort' > /tmp/pw && chmod 600 /tmp/pw
+.venv/bin/python -m netwatcher add-user admin --password-file /tmp/pw
+rm -f /tmp/pw
 ```
 
 ## systemd-Units (manuell)
@@ -98,6 +116,14 @@ Der `install.sh`-Installer befüllt diese automatisch. Für manuelle Installatio
 | `__NETWATCHER_SECRET__` | `<Secret aus Step Setup>` |
 | `__WEB_BIND__` | `0.0.0.0` |
 | `__WEB_PORT__` | `5000` |
+
+| Timer | Rhythmus | Job |
+|---|---|---|
+| `netwatcher-scan.timer` | alle 5 Min | `scan` (arp-Erkennung) |
+| `netwatcher-detail.timer` | alle 6 Std | `detail-scan` (nmap) |
+| `netwatcher-opnsense.timer` | jede Std | `opnsense-sync` (zusätzlich gedrosselt via `opnsense_interval_hours`) |
+| `netwatcher-arpwatch.timer` | alle 15 Min (fix) | `arpwatch-sync` (lokale Datei, kein Intervall-Config) |
+| `netwatcher-history-cleanup.timer` | täglich 03:15 | `cleanup-history` (Retention, Default 30 Tage) |
 
 ```sh
 # Platzhalter via sed ersetzen (Beispiel: SERVICEFILE ersetzen)
@@ -123,36 +149,54 @@ chown -R netwatcher:netwatcher /opt/netwatcher/data
 systemctl enable --now netwatcher-web.service
 systemctl enable --now netwatcher-scan.timer
 systemctl enable --now netwatcher-detail.timer
+systemctl enable --now netwatcher-opnsense.timer
+systemctl enable --now netwatcher-arpwatch.timer
+systemctl enable --now netwatcher-history-cleanup.timer
 ```
+
+Scan/Detail-Units laufen als `root` (brauchen `CAP_NET_RAW`) mit `flock`-Schutz
+gegen Überlappung; OPNsense/arpwatch/Cleanup laufen als `netwatcher`-User.
+Timer nutzen `RandomizedDelaySec` gegen Boot-Kollisionen.
 
 ## Bedienung
 
 - **Web-UI**: `http://<lxc-ip>:5000/`
-- Login mit angelegtem Benutzer
-- Geräte: suchen/filtern/sortieren, Spalten ein-/ausblenden, inline bearbeiten (Name/Status/Notizen)
+- Login mit angelegtem Benutzer (Session 12 Std, `HttpOnly`/`SameSite=Lax`)
+- Sprache: Auto-Erkennung aus Browser (`Accept-Language`), Wechsel über Navbar DE/EN, gespeichert in Cookie und `language`-Config (gilt auch für Gotify/MQTT-Meldungen)
+- Geräte: Suche (inkl. CIDR wie `10.0.0.0/24`)/Filtern/Sortieren, Spalten ein-/ausblenden, inline bearbeiten (Name/Status/Notizen/Tags)
+- Dashboard-Karten als Single-Select-Filter (Alle / Bekannt / Unbekannt / Offline / Neu 24h / Doppelte IPs); Offline nutzt `offline_threshold_hours`
+- Tags: freie Gruppierung (`iot`, `gast`, `infra`, …) mit Filter-Dropdown
+- Gerätedetail: Timeline-Chart (letzte 50 Events), OS/Dienste/HTTP/TLS/UPnP/SMB, OPNsense- + externe Daten, Verlauf
 - Export: CSV/JSON über Buttons in der Geräte-Liste
-- Konfiguration: IP-Bereich, Interface, Scan-Intervall, Detail-Scan alle 6h, DNS/mDNS/IPv6/HTTP/TLS/UPnP/SMB aktivieren, Gotify, OPNsense-Sync, Datumsformat
-- Externe Integrationen: arpwatch (`/var/lib/arpwatch/arp.dat`), LibreNMS REST-API und Greenbone-Report-URL; alle sind optional und über die Konfiguration synchronisierbar
+- Konfiguration: IP-Bereiche (Komma-getrennt für VLANs), Interface, Scan-Intervall, Detail-Scan-Intervall, Offline-Schwelle, Port-Change-Alerts, Gotify, OPNsense (URL/Key/Secret + Intervall in Stunden), MQTT, REST-API-Token, Verlaufs-Retention (Tage), Datumsformat (auto aus Sprache), Zeitzone
+- Secrets (API/Token/Passwort-Felder) sind maskiert: leer = bisherigen Wert behalten
+- Buttons „Jetzt scannen" / „Detail-Scan" triggern manuelle Scans (POST)
+- Scan-Profile: Schnellscan (Top-20-Ports), Detailscan (OS + Dienste) und Vollscan (alle TCP-Ports) über die Geräteliste
+- OPNsense-Dnsmasq-Integration: statische DHCP-Hosts und aktive Leases über die API auslesen, IPv4/IPv6 zusammenführen und per MAC abgleichen (gedrosselt, `--force` umgeht)
+- arpwatch: lokale Datei (Default `/var/lib/arpwatch/arp.dat`, pro Interface z.B. `eth0.dat` möglich), Abgleich per MAC
+- Externe Integrationen: LibreNMS REST-API und Greenbone-Report-URL; alle optional und über die Konfiguration synchronisierbar
 - LibreNMS und Greenbone sind standardmäßig ausgeblendet. Aktivierung erfolgt serverseitig mit `NETWATCHER_REMOTE_INTEGRATIONS=1` beim Installer beziehungsweise beim systemd-Update.
-- "Jetzt scannen" / "Detail-Scan" triggert manuelle Scans
-- Scan-Profile: Schnellscan, Detailscan und Vollscan (alle Ports) über die Geräteliste
-- OPNsense-Dnsmasq-Integration: statische DHCP-Hosts und aktive Leases über die API auslesen, IPv4/IPv6 zusammenführen und per MAC abgleichen
 - Herstellerseite mit Anzahl der Geräte, Suche, Sortierung und direktem Herstellerfilter in der Geräteliste
+- Health: unauthentifiziertes `GET /healthz` → `{"status":"ok","db":"ok","version":...}` für Monitoring/systemd-Probes
 
 ## CLI-Kommandos
 
 ```sh
 python -m netwatcher init-db              # DB initialisieren
-python -m netwatcher add-user <name>     # Web-UI User anlegen
-python -m netwatcher scan                # arp-Scan jetzt (wie timer)
-python -m netwatcher detail-scan         # nmap-Detail für alle Geräte
-python -m netwatcher cleanup-history     # Verlaufseinträge vom Vortag löschen
-python -m netwatcher opnsense-sync       # OPNsense Dnsmasq-Hosts synchronisieren
+python -m netwatcher add-user <name>      # Web-UI User anlegen (Abfrage, min. 12 Zeichen)
+python -m netwatcher add-user <name> --password-file /tmp/pw  # nicht-interaktiv (0600-Datei)
+python -m netwatcher scan                 # arp-Scan jetzt (wie timer)
+python -m netwatcher detail-scan          # nmap-Detail für alle Geräte
+python -m netwatcher cleanup-history      # Verlauf älter als Retention löschen (erster pro Gerät bleibt)
+python -m netwatcher opnsense-sync        # OPNsense Dnsmasq-Hosts synchronisieren (gedrosselt)
+python -m netwatcher opnsense-sync --force  # Drosselung umgehen
+python -m netwatcher arpwatch-sync        # nur arpwatch-Datei synchronisieren
 python -m netwatcher profile-scan --profile quick   # Top-20-Ports
 python -m netwatcher profile-scan --profile detail  # OS und Dienste
 python -m netwatcher profile-scan --profile full    # alle TCP-Ports
 python -m netwatcher integrations-sync              # arpwatch, LibreNMS, Greenbone
-python -m netwatcher serve               # Flask dev-server (nur Test)
+python -m netwatcher mqtt-sync                      # alle Geräte an MQTT publizieren
+python -m netwatcher serve                          # Flask dev-server (nur Test)
 ```
 
 ## Tests
@@ -163,21 +207,54 @@ python -m netwatcher serve               # Flask dev-server (nur Test)
 ```
 
 Tests laufen vollständig offline (arp-scan-Fixtures statt Echt-Scans,
-Gotify-Endpoint wird gemockt).
+Gotify-Endpoint und MQTT-Client werden gemockt).
 
 ## Datenbank-Schema
 
-Siehe `netwatcher/db.py`. Die Tabellen:
+Siehe `netwatcher/db.py` (`SCHEMA_VERSION = 8`, SQLite WAL-Modus). Die Tabellen:
 - `devices`: alle jemals gefundenen Geräte (eindeutig über MAC)
-- `scan_history`: jeder Scan-Eintrag pro Gerät + Typ (`arp`/`detail`)
-- `config`: Key/Value-Konfig (in Web-UI editierbar)
+- `scan_history`: jeder Scan-Eintrag pro Gerät + Typ (`arp`/`detail`/`offline`/`profile:*`)
+- `config`: Key/Value-Konfig (in Web-UI editierbar, inkl. `language`, `opnsense_interval_hours`, `history_retention_days`)
 - `users`: Web-UI-Logins (bcrypt-Hashes)
+- `tags` / `device_tags`: Geräte-Gruppierung (n:m)
 
 ## Gotify
 
 In der Web-UI unter *Konfiguration*:
 - `Gotify Server URL` (z.B. `https://gotify.example.com`)
-- `App Token` (Gotify-App-Token, nicht Client-Token!)
+- `App Token` (Gotify-App-Token, nicht Client-Token! Leer = behalten)
 - "Test-Nachricht senden" prüft die Verbindung
 
-Bei neu gefundenen Geräten wird eine Nachricht mit IP/MAC/Hersteller versandt.
+Drei Alert-Typen (je einzeln schaltbar): neue Geräte, Geräte länger offline als
+`offline_threshold_hours`, sowie neu erkannte offene Ports. Nachrichten in der
+konfigurierten `language`.
+
+## MQTT / Home Assistant
+
+In der Web-UI unter *Konfiguration*:
+- Aktivieren + Broker-Host/Port, optional Benutzer/Passwort, Client-ID
+- `Topic Prefix` (Default `netwatcher`): Status unter `<prefix>/<mac>/state`, Attribute unter `<prefix>/<mac>/attributes`
+- `Discovery Prefix` (Default `homeassistant`): HA-`device_tracker`-Discovery. **Leer lassen zum Deaktivieren** (nur State/Attribute werden publiziert).
+
+Geräte melden `online`/`offline` (offline = länger als 24 h nicht gesehen). Jeder
+Scan nutzt eine einzige persistente MQTT-Verbindung pro Lauf.
+
+## REST API
+
+In *Konfiguration* aktivieren und Token generieren (wird einmal angezeigt). Auth nur per Header (`?token=` ist deprecated):
+
+```sh
+curl -H 'X-API-Token: <token>' http://<lxc-ip>:5000/api/v1/devices
+curl -H 'Authorization: Bearer <token>' http://<lxc-ip>:5000/api/v1/stats
+```
+
+Endpoints: `GET /api/v1/devices`, `GET /api/v1/devices/<id>`,
+`GET /api/v1/history/<id>`, `GET /api/v1/stats`. Fehler einheitlich
+`401 {"error":"unauthorized"}`.
+
+## Sicherheitshinweise
+
+- `NETWATCHER_SECRET` (min. 32 Zeichen) ist Pflicht; ohne startet die App nicht
+- Passwörter: min. 12 Zeichen; `--password`-Flag ist unsicher (sichtbar in `ps`), `--password-file` nutzen
+- Zustandsändernde UI-Aktionen (Scan/Logout) sind POST-only; Sessions werden bei jedem Request erneuert
+- DB-Datei und `/etc/default/netwatcher` auf `640`/`750` lassen (nur `netwatcher`-Gruppe); Secrets liegen plaintext in SQLite — Backups verschlüsseln
