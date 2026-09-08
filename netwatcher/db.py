@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 DEFAULT_CONFIG = {
     "scan_range": "192.168.1.0/24",
@@ -51,6 +51,7 @@ DEFAULT_CONFIG = {
     "opnsense_verify_tls": "1",
     "opnsense_timeout": "10",
     "opnsense_interval_hours": "1",
+    "history_retention_days": "30",
     "arpwatch_enabled": "0",
     "arpwatch_path": "/var/lib/arpwatch/arp.dat",
     "librenms_enabled": "0",
@@ -121,6 +122,7 @@ CREATE INDEX IF NOT EXISTS idx_devices_mac ON devices(mac);
 CREATE INDEX IF NOT EXISTS idx_devices_known ON devices(known);
 CREATE INDEX IF NOT EXISTS idx_history_device ON scan_history(device_id);
 CREATE INDEX IF NOT EXISTS idx_history_ts ON scan_history(ts);
+CREATE INDEX IF NOT EXISTS idx_history_device_ts ON scan_history(device_id, ts);
 """
 
 _V2_MIGRATIONS = [
@@ -158,6 +160,11 @@ _V6_MIGRATIONS = [
 
 _V7_MIGRATIONS = [
     "INSERT OR IGNORE INTO config(key, value) VALUES('opnsense_interval_hours', '1')",
+]
+
+_V8_MIGRATIONS = [
+    "INSERT OR IGNORE INTO config(key, value) VALUES('history_retention_days', '30')",
+    "CREATE INDEX IF NOT EXISTS idx_history_device_ts ON scan_history(device_id, ts)",
 ]
 
 
@@ -221,6 +228,14 @@ def _migrate(conn: sqlite3.Connection, target: int) -> None:
             except sqlite3.OperationalError:
                 pass
         conn.execute("PRAGMA user_version = 7")
+        cur_ver = 7
+    if cur_ver < 8 and target >= 8:
+        for sql in _V8_MIGRATIONS:
+            try:
+                conn.execute(sql)
+            except sqlite3.OperationalError:
+                pass
+        conn.execute("PRAGMA user_version = 8")
 
 
 def init_db(db_path: str | None = None) -> Path:
@@ -247,6 +262,8 @@ def init_db(db_path: str | None = None) -> Path:
 
 @contextmanager
 def connect(db_path: str | None = None) -> Iterable[sqlite3.Connection]:
+    import time
+    import logging
     path = get_db_path(db_path)
     if not path.exists():
         init_db(str(path))
@@ -255,12 +272,33 @@ def connect(db_path: str | None = None) -> Iterable[sqlite3.Connection]:
     conn.execute("PRAGMA foreign_keys = ON")
     try:
         conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute("PRAGMA busy_timeout=30000")
     except Exception:
         pass
     try:
         yield conn
-        conn.commit()
+        # retry commit on locked/busy (4 Timer + 8 Web-Threads)
+        for attempt in range(5):
+            try:
+                conn.commit()
+                break
+            except sqlite3.OperationalError as exc:
+                if "locked" in str(exc) or "busy" in str(exc):
+                    if attempt == 4:
+                        raise
+                    logging.getLogger(__name__).warning(
+                        "DB commit locked, retry %d/5", attempt + 1
+                    )
+                    time.sleep(0.05 * (2 ** attempt))
+                    continue
+                raise
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         conn.close()
 
@@ -722,29 +760,31 @@ def device_history(
 
 
 def cleanup_old_history(db_path: str | None = None) -> int:
-    """Delete yesterday's history entries except the very first scan per device.
+    """Delete history older than retention, keep first scan per device.
 
     Returns number of deleted rows.
     """
     from datetime import datetime, timedelta, timezone
 
-    yesterday = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
-    deleted = 0
+    try:
+        retention = int(get_config(db_path).get("history_retention_days", "30") or 30)
+    except (ValueError, TypeError):
+        retention = 30
+    retention = max(1, min(365, retention))
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=retention)).isoformat(timespec="seconds")
     with connect(db_path) as conn:
-        devices = conn.execute("SELECT id FROM devices").fetchall()
-        for d in devices:
-            first = conn.execute(
-                "SELECT id FROM scan_history WHERE device_id=? ORDER BY ts ASC LIMIT 1",
-                (d["id"],),
-            ).fetchone()
-            first_id = first["id"] if first else None
-            if first_id is None:
-                continue
-            cur = conn.execute(
-                "DELETE FROM scan_history WHERE device_id=? AND ts LIKE ? AND id != ?",
-                (d["id"], f"{yesterday}%", first_id),
-            )
-            deleted += cur.rowcount
+        cur = conn.execute(
+            "DELETE FROM scan_history WHERE ts < ? AND id NOT IN "
+            "(SELECT MIN(id) FROM scan_history GROUP BY device_id)",
+            (cutoff,),
+        )
+        deleted = cur.rowcount
+    # checkpoint WAL to keep file small (best effort)
+    try:
+        with connect(db_path) as conn:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    except Exception:
+        pass
     return deleted
 
 
@@ -771,12 +811,18 @@ def all_devices(db_path: str | None = None) -> list[dict[str, Any]]:
 def devices_by_macs(macs: list[str], db_path: str | None = None) -> dict[str, dict]:
     if not macs:
         return {}
-    placeholders = ",".join("?" * len(macs))
-    with connect(db_path) as conn:
-        rows = conn.execute(
-            f"SELECT * FROM devices WHERE mac IN ({placeholders})", macs
-        ).fetchall()
-    return {r["mac"]: dict(r) for r in rows}
+    # chunk IN-clause (SQLite variable limit 999/32766)
+    result: dict[str, dict] = {}
+    for i in range(0, len(macs), 500):
+        chunk = macs[i:i + 500]
+        placeholders = ",".join("?" * len(chunk))
+        with connect(db_path) as conn:
+            rows = conn.execute(
+                f"SELECT * FROM devices WHERE mac IN ({placeholders})", chunk
+            ).fetchall()
+        for r in rows:
+            result[r["mac"]] = dict(r)
+    return result
 
 
 # --- tags ---

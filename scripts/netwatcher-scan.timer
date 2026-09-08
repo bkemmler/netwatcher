@@ -5,6 +5,7 @@ Description=Run Netwatcher arp scan every 5 minutes
 OnBootSec=1min
 OnUnitActiveSec=5min
 AccuracySec=10s
+RandomizedDelaySec=30s
 Persistent=true
 
 [Install]

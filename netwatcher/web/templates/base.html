@@ -25,9 +25,21 @@
         <li class="nav-item"><a class="nav-link" href="{{ url_for('config_page') }}">{{ t("Konfiguration") }}</a></li>
       </ul>
       <ul class="navbar-nav align-items-center">
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('scan_now') }}">{{ t("Jetzt scannen") }}</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('detail_scan_now') }}">{{ t("Detail-Scan") }}</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('logout') }}">{{ t("Abmelden") }}</a></li>
+        <li class="nav-item">
+          <form method="post" action="{{ url_for('scan_now') }}" class="d-inline">
+            <button class="btn btn-link nav-link" type="submit">{{ t("Jetzt scannen") }}</button>
+          </form>
+        </li>
+        <li class="nav-item">
+          <form method="post" action="{{ url_for('detail_scan_now') }}" class="d-inline">
+            <button class="btn btn-link nav-link" type="submit">{{ t("Detail-Scan") }}</button>
+          </form>
+        </li>
+        <li class="nav-item">
+          <form method="post" action="{{ url_for('logout') }}" class="d-inline">
+            <button class="btn btn-link nav-link" type="submit">{{ t("Abmelden") }}</button>
+          </form>
+        </li>
         <li class="nav-item ms-2">
           <div class="btn-group btn-group-sm" role="group">
             <a href="?lang=de" class="btn btn-outline-secondary {% if current_locale=='de' %}active{% endif %}">DE</a>

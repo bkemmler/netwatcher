@@ -4,6 +4,7 @@ Description=Run Netwatcher history cleanup daily
 [Timer]
 OnCalendar=*-*-* 03:15:00
 AccuracySec=5m
+RandomizedDelaySec=15m
 Persistent=true
 
 [Install]

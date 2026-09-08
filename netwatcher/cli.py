@@ -15,18 +15,36 @@ def cmd_init_db(args: argparse.Namespace) -> None:
     print(f"DB initialized: {path}")
 
 
+def _read_password_file(path: str) -> str:
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read().strip().splitlines()[0] if True else ""
+
+
 def cmd_add_user(args: argparse.Namespace) -> None:
     import bcrypt
 
     username = args.username
     password = args.password
+    pw_file = getattr(args, "password_file", None)
+    if pw_file:
+        try:
+            password = _read_password_file(pw_file)
+        except Exception as exc:
+            print(f"Cannot read password file: {exc}", file=sys.stderr)
+            sys.exit(1)
+    elif password:
+        print("Warning: --password exposes secrets in process list, use --password-file", file=sys.stderr)
     if not password:
         password = getpass.getpass("Password: ")
         if not password:
             print("Password required", file=sys.stderr)
+            sys.exit(1)
         if password != getpass.getpass("repeat: "):
             print("Passwords do not match", file=sys.stderr)
             sys.exit(1)
+    if len(password) < 12:
+        print("Password too short (min. 12 characters)", file=sys.stderr)
+        sys.exit(1)
     if db.get_user(username, args.db):
         print(f"User '{username}' already exists", file=sys.stderr)
         sys.exit(1)
@@ -115,7 +133,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("add-user", help="Create web UI user")
     sp.add_argument("username")
-    sp.add_argument("--password", default=None)
+    sp.add_argument("--password", default=None, help="INSECURE: visible in ps, use --password-file")
+    sp.add_argument("--password-file", default=None, help="Read password from file (0600)")
     sp.set_defaults(func=cmd_add_user)
 
     sp = sub.add_parser("scan", help="Run arp-scan")

@@ -30,11 +30,34 @@ DB_PATH = os.environ.get("NETWATCHER_DB")
 
 
 def create_app() -> Flask:
+    from datetime import timedelta
+    import sys
     app = Flask(__name__)
-    app.secret_key = os.environ.get(
-        "NETWATCHER_SECRET", secrets.token_hex(32)
+    _secret = os.environ.get("NETWATCHER_SECRET", "")
+    if not _secret:
+        # Fail closed in production, allow ephemeral only for tests
+        if "pytest" in sys.modules or os.environ.get("NETWATCHER_ALLOW_EPHEMERAL_SECRET") == "1":
+            import logging
+            logging.getLogger(__name__).warning(
+                "NETWATCHER_SECRET missing - using ephemeral secret (tests only)"
+            )
+            _secret = secrets.token_hex(32)
+        else:
+            raise RuntimeError(
+                "NETWATCHER_SECRET missing - set env or /etc/default/netwatcher"
+            )
+    if len(_secret) < 32:
+        raise RuntimeError("NETWATCHER_SECRET too short (min 32 chars)")
+    app.secret_key = _secret
+    app.config.update(
+        PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        # Secure only behind TLS reverse proxy; plain HTTP LAN keeps False
+        SESSION_COOKIE_SECURE=os.environ.get("NETWATCHER_COOKIE_SECURE", "0") == "1",
+        SESSION_REFRESH_EACH_REQUEST=True,
     )
-    app.permanent_session_lifetime = 7 * 24 * 3600  # 7 days in seconds
+    app.permanent_session_lifetime = timedelta(hours=12)
 
     # ensure db exists
     db.init_db(DB_PATH)
@@ -87,7 +110,24 @@ def create_app() -> Flask:
         if loc in ("de", "en"):
             # only set if ?lang was used or cookie not set
             if request.args.get("lang") in ("de", "en") or request.cookies.get("language") != loc:
-                response.set_cookie("language", loc, max_age=365*24*3600, samesite="Lax")
+                response.set_cookie(
+                    "language", loc, max_age=365*24*3600, samesite="Lax",
+                    httponly=True, path="/",
+                    secure=os.environ.get("NETWATCHER_COOKIE_SECURE", "0") == "1",
+                )
+        # baseline security headers (CDN Bootstrap still allowed)
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline' cdn.jsdelivr.net; "
+            "script-src 'self' cdn.jsdelivr.net; img-src 'self' data:; "
+            "connect-src 'self'; frame-ancestors 'none'",
+        )
+        # never cache config page (contains secrets)
+        if request.path.startswith("/config"):
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     @app.context_processor
@@ -161,6 +201,7 @@ def create_app() -> Flask:
     @app.context_processor
     def inject_render_detail():
         import json
+        from markupsafe import escape as _esc
 
         def _render(raw: str | None, key: str) -> str:
             if not raw:
@@ -168,7 +209,7 @@ def create_app() -> Flask:
             try:
                 data = json.loads(raw)
             except (json.JSONDecodeError, TypeError):
-                return f'<pre class="mb-0 small">{raw[:500]}</pre>'
+                return f'<pre class="mb-0 small">{_esc(raw[:500])}</pre>'
             if not data:
                 return f'<span class="text-muted">{t("keine Daten")}</span>'
 
@@ -179,9 +220,11 @@ def create_app() -> Flask:
                 lines.append('<thead><tr><th>Name</th><th>Accuracy</th></tr></thead>')
                 lines.append("<tbody>")
                 for item in data:
+                    if not isinstance(item, dict):
+                        continue
                     name = item.get("name", "?")
                     acc = item.get("accuracy", "")
-                    lines.append(f'<tr><td>{name}</td><td>{acc}%</td></tr>')
+                    lines.append(f'<tr><td>{_esc(name)}</td><td>{_esc(acc)}%</td></tr>')
                 lines.append("</tbody></table>")
 
             elif key == "services":
@@ -189,11 +232,13 @@ def create_app() -> Flask:
                 lines.append(f'<thead><tr><th>{t("Port")}</th><th>{t("Protokoll")}</th><th>{t("Dienst")}</th><th>{t("Produkt")}</th><th>{t("Version")}</th></tr></thead>')
                 lines.append("<tbody>")
                 for s in data:
+                    if not isinstance(s, dict):
+                        continue
                     lines.append(
-                        f'<tr><td>{s.get("port","")}</td><td>{s.get("proto","")}</td>'
-                        f'<td>{s.get("service","") or "—"}</td>'
-                        f'<td>{s.get("product","") or "—"}</td>'
-                        f'<td>{s.get("version","") or "—"}</td></tr>'
+                        f'<tr><td>{_esc(s.get("port",""))}</td><td>{_esc(s.get("proto",""))}</td>'
+                        f'<td>{_esc(s.get("service","") or "—")}</td>'
+                        f'<td>{_esc(s.get("product","") or "—")}</td>'
+                        f'<td>{_esc(s.get("version","") or "—")}</td></tr>'
                     )
                 lines.append("</tbody></table>")
 
@@ -206,7 +251,7 @@ def create_app() -> Flask:
                 lines.append('<dl class="row mb-0 small">')
                 for label, val in rows:
                     if val:
-                        lines.append(f'<dt class="col-sm-3">{label}</dt><dd class="col-sm-9">{val}</dd>')
+                        lines.append(f'<dt class="col-sm-3">{_esc(label)}</dt><dd class="col-sm-9">{_esc(val)}</dd>')
                 lines.append("</dl>")
 
             elif key == "tls":
@@ -219,51 +264,54 @@ def create_app() -> Flask:
                 lines.append('<dl class="row mb-0 small">')
                 for label, val in rows:
                     if val:
-                        lines.append(f'<dt class="col-sm-3">{label}</dt><dd class="col-sm-9">{val}</dd>')
+                        lines.append(f'<dt class="col-sm-3">{_esc(label)}</dt><dd class="col-sm-9">{_esc(val)}</dd>')
                 lines.append("</dl>")
 
             elif key == "network":
                 lines.append('<dl class="row mb-0 small">')
-                if "upnp" in data:
+                if "upnp" in data and isinstance(data.get("upnp"), dict):
                     upnp = data["upnp"]
                     server = upnp.get("server", "")
                     usn = upnp.get("usn", "")
                     loc = upnp.get("location", "")
                     lines.append('<dt class="col-sm-3">UPnP</dt><dd class="col-sm-9">')
                     if server:
-                        lines.append(f"Server: {server}<br>")
+                        lines.append(f"Server: {_esc(server)}<br>")
                     if usn:
-                        lines.append(f"USN: {usn}<br>")
+                        lines.append(f"USN: {_esc(usn)}<br>")
                     if loc:
-                        lines.append(f"Location: {loc}")
+                        lines.append(f"Location: {_esc(loc)}")
                     lines.append("</dd>")
-                if "smb" in data:
+                if "smb" in data and isinstance(data.get("smb"), dict):
                     smb = data["smb"]
                     cn = smb.get("computer_name", "")
                     wg = smb.get("workgroup", "")
                     lines.append('<dt class="col-sm-3">SMB</dt><dd class="col-sm-9">')
                     if cn:
-                        lines.append(f"Computer: {cn}<br>")
+                        lines.append(f"Computer: {_esc(cn)}<br>")
                     if wg:
-                        lines.append(f"Workgroup: {wg}")
+                        lines.append(f"Workgroup: {_esc(wg)}")
                     names = smb.get("names", [])
-                    if names:
+                    if isinstance(names, list):
                         for n in names:
-                            lines.append(f'{n.get("name","")} {n.get("flags","")}<br>')
+                            if not isinstance(n, dict):
+                                continue
+                            lines.append(f'{_esc(n.get("name",""))} {_esc(n.get("flags",""))}<br>')
                     lines.append("</dd>")
                 lines.append("</dl>")
 
             elif key == "external":
                 lines.append('<dl class="row mb-0 small">')
-                for source, value in data.items():
-                    rendered = json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
-                    lines.append(f'<dt class="col-sm-3">{source}</dt><dd class="col-sm-9"><code>{rendered}</code></dd>')
+                if isinstance(data, dict):
+                    for source, value in data.items():
+                        rendered = json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
+                        lines.append(f'<dt class="col-sm-3">{_esc(source)}</dt><dd class="col-sm-9"><code>{_esc(rendered)}</code></dd>')
                 lines.append("</dl>")
 
             else:
-                return f'<pre class="mb-0 small">{raw[:1000]}</pre>'
+                return f'<pre class="mb-0 small">{_esc(raw[:1000])}</pre>'
 
-            return "\n".join(lines) if lines else '<span class="text-muted">keine Daten</span>'
+            return "\n".join(lines) if lines else f'<span class="text-muted">{t("keine Daten")}</span>'
 
         return {"render_detail": _render}
 
@@ -288,14 +336,18 @@ def create_app() -> Flask:
             if user and bcrypt.checkpw(
                 password.encode(), user["pw_hash"].encode()
             ):
+                session.clear()
                 session.permanent = True
                 session["user"] = username
                 nxt = request.args.get("next") or url_for("devices")
+                # open-redirect guard: only internal paths
+                if not nxt.startswith("/") or nxt.startswith("//"):
+                    nxt = url_for("devices")
                 return redirect(nxt)
             return render_template("login.html", error=t("Login fehlgeschlagen"))
         return render_template("login.html")
 
-    @app.route("/logout")
+    @app.route("/logout", methods=["POST"])
     def logout():
         session.clear()
         return redirect(url_for("login"))
@@ -308,6 +360,24 @@ def create_app() -> Flask:
             b"\x30\x04\x00\x00\x16\x00\x00\x00",
             mimetype="image/x-icon",
         )
+
+    @app.route("/healthz", methods=["GET"])
+    def healthz():
+        # unauthenticated liveness: kein init_db-Side-Effect, kurzer SELECT 1
+        from .. import __version__ as _ver
+        try:
+            path = db.get_db_path(DB_PATH)
+            if not path.exists():
+                return jsonify({"status": "degraded", "db": "missing", "version": _ver}), 503
+            import sqlite3
+            conn = sqlite3.connect(str(path), timeout=2.0)
+            try:
+                conn.execute("SELECT 1").fetchone()
+            finally:
+                conn.close()
+            return jsonify({"status": "ok", "db": "ok", "version": _ver})
+        except Exception as exc:
+            return jsonify({"status": "error", "db": "error", "version": _ver, "error": str(exc)[:200]}), 503
 
     # --- devices ---
 
@@ -596,6 +666,7 @@ def create_app() -> Flask:
                 "scan_range", "scan_interface", "scan_interval_seconds",
                 "detail_scan_interval_hours",
                 "offline_threshold_hours",
+                "history_retention_days",
                 "api_token",
                 "mqtt_broker", "mqtt_port", "mqtt_username", "mqtt_password",
                 "mqtt_topic_prefix", "mqtt_discovery_prefix", "mqtt_client_id",
@@ -612,9 +683,17 @@ def create_app() -> Flask:
                     "librenms_timeout", "greenbone_report_url",
                     "greenbone_username", "greenbone_password", "greenbone_timeout",
                 ]
+            SECRET_KEYS = {
+                "api_token", "mqtt_password", "gotify_token",
+                "opnsense_api_key", "opnsense_api_secret",
+                "librenms_token", "greenbone_password",
+            }
             for k in keys:
                 val = request.form.get(k, "")
                 if val is not None:
+                    # Maskierung: leere Secrets behalten (nie mit "" überschreiben)
+                    if k in SECRET_KEYS and not val.strip():
+                        continue
                     db.set_config(k, val, DB_PATH)
             db.set_config("notify_on_new", checkbox("notify_on_new"), DB_PATH)
             db.set_config("notify_on_offline", checkbox("notify_on_offline"), DB_PATH)
@@ -668,8 +747,8 @@ def create_app() -> Flask:
         if not username or not password:
             flash(t("Benutzername und Passwort erforderlich"), "error")
             return redirect(url_for("config_page"))
-        if len(password) < 6:
-            flash(t("Passwort zu kurz (min. 6 Zeichen)"), "error")
+        if len(password) < 12:
+            flash(t("Passwort zu kurz (min. 12 Zeichen)"), "error")
             return redirect(url_for("config_page"))
         if db.get_user(username, DB_PATH):
             flash(t("Benutzer existiert bereits"), "error")
@@ -682,7 +761,7 @@ def create_app() -> Flask:
 # --- scan trigger ---
 
 
-    @app.route("/scan-now")
+    @app.route("/scan-now", methods=["POST"])
     @login_required
     def scan_now():
         """Trigger a scan in the background (non-blocking).
@@ -713,7 +792,7 @@ def create_app() -> Flask:
             flash(f"{t('Scan-Start fehlgeschlagen:')} {exc}", "error")
         return redirect(url_for("devices"))
 
-    @app.route("/detail-scan-now")
+    @app.route("/detail-scan-now", methods=["POST"])
     @login_required
     def detail_scan_now():
         import subprocess
@@ -824,21 +903,26 @@ def create_app() -> Flask:
 
     # --- REST API ---
     def _api_auth():
+        import hmac
         cfg = db.get_config(DB_PATH)
         if cfg.get("api_enabled", "0") != "1":
-            return False, jsonify({"error": t("API disabled")}), 403
+            return False, jsonify({"error": t("unauthorized")}), 401
         token = cfg.get("api_token", "")
         if not token:
-            return False, jsonify({"error": t("API token not configured")}), 403
-        # support header X-API-Token, Authorization Bearer, or ?token=
+            return False, jsonify({"error": t("unauthorized")}), 401
+        # header only (query ?token= deprecated, logs leak)
         req_token = request.headers.get("X-API-Token") or request.headers.get("X-Api-Token") or ""
         if not req_token:
             auth = request.headers.get("Authorization", "")
             if auth.startswith("Bearer "):
                 req_token = auth[7:]
         if not req_token:
-            req_token = request.args.get("token", "") or request.args.get("api_token", "")
-        if req_token != token:
+            q = request.args.get("token", "") or request.args.get("api_token", "")
+            if q:
+                import logging
+                logging.getLogger(__name__).warning("API token via query deprecated")
+                req_token = q
+        if not req_token or not hmac.compare_digest(req_token, token):
             return False, jsonify({"error": t("unauthorized")}), 401
         return True, None, None
 

@@ -48,7 +48,7 @@ def parse_arp_scan(output: str) -> list[ArpHost]:
     return hosts
 
 
-def run_arp_scan(scan_range: str, interface: str | None = None) -> str:
+def run_arp_scan(scan_range: str, interface: str | None = None, timeout: int = 120) -> str:
     arp_bin = _which("arp-scan")
     if arp_bin is None:
         raise RuntimeError("arp-scan binary not found")
@@ -58,9 +58,12 @@ def run_arp_scan(scan_range: str, interface: str | None = None) -> str:
     if interface:
         cmd += ["--interface", interface]
     cmd.append(scan_range)
-    proc = subprocess.run(
-        cmd, capture_output=True, text=True, check=False
-    )
+    try:
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, check=False, timeout=timeout
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"arp-scan timed out after {timeout}s: {scan_range}")
     if proc.returncode != 0:
         raise RuntimeError(
             f"arp-scan failed (rc={proc.returncode}): {proc.stderr.strip()}"
@@ -171,7 +174,8 @@ def _extract_script_val(output: str, prefix: str) -> str | None:
     return None
 
 
-def run_nmap_detail(ip: str) -> DetailResult | None:
+def run_nmap_detail(ip: str, timeout: int = 180) -> DetailResult | None:
+    import logging
     nmap_bin = _which("nmap")
     if nmap_bin is None:
         return None
@@ -182,12 +186,20 @@ def run_nmap_detail(ip: str) -> DetailResult | None:
     if not _is_root():
         base = ["sudo"] + base
 
-    proc = subprocess.run(base, capture_output=True, text=True, check=False)
+    try:
+        proc = subprocess.run(base, capture_output=True, text=True, check=False, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        logging.getLogger(__name__).warning("nmap detail timed out after %ss: %s", timeout, ip)
+        return None
     if proc.returncode != 0:
         cmd_fb = [nmap_bin, "-sV", "-T4", "-oX", "-", "-Pn", ip]
         if not _is_root():
             cmd_fb = ["sudo"] + cmd_fb
-        proc = subprocess.run(cmd_fb, capture_output=True, text=True, check=False)
+        try:
+            proc = subprocess.run(cmd_fb, capture_output=True, text=True, check=False, timeout=120)
+        except subprocess.TimeoutExpired:
+            logging.getLogger(__name__).warning("nmap fallback timed out: %s", ip)
+            return None
         if proc.returncode != 0:
             return None
     try:
@@ -334,11 +346,12 @@ def _mdns_lookup(ip: str, timeout: float = 2.0) -> str | None:
     return None
 
 
-def _discover_ipv6_neighbors() -> dict[str, list[str]]:
+def _discover_ipv6_neighbors(timeout: int = 5) -> dict[str, list[str]]:
     result: dict[str, list[str]] = {}
     try:
         proc = subprocess.run(
-            ["ip", "-6", "neigh"], capture_output=True, text=True, check=False
+            ["ip", "-6", "neigh"], capture_output=True, text=True, check=False,
+            timeout=timeout,
         )
         for line in proc.stdout.splitlines():
             parts = line.split()
@@ -479,13 +492,17 @@ def run_scan(db_path: str | None = None) -> dict[str, Any]:
     if not ranges:
         raise RuntimeError("config 'scan_range' is empty")
     hosts_by_mac: dict[str, ArpHost] = {}
+    range_errors: dict[str, str] = {}
     for rng in ranges:
         try:
             raw = run_arp_scan(rng, interface)
-        except RuntimeError:
+        except RuntimeError as exc:
+            import logging as _logging
+            _logging.getLogger(__name__).warning("arp-scan failed %s: %s", rng, exc)
             # skip failed range but continue others
             if len(ranges) == 1:
                 raise
+            range_errors[rng] = str(exc)[:200]
             continue
         for h in parse_arp_scan(raw):
             # deduplicate by MAC, keep last IP/vendor seen
@@ -529,6 +546,7 @@ def run_scan(db_path: str | None = None) -> dict[str, Any]:
             )
 
     # --- offline detection (global threshold) ---
+    # NOTE: DB txn kurz halten, HTTP (Gotify) ausserhalb der Transaktion
     offline_count = 0
     if cfg.get("notify_on_offline", "0") == "1":
         try:
@@ -536,26 +554,36 @@ def run_scan(db_path: str | None = None) -> dict[str, Any]:
         except ValueError:
             threshold_hours = 24
         if threshold_hours > 0:
+            import logging
+            _log = logging.getLogger(__name__)
             try:
                 from . import notifications as _notif
                 now_dt = datetime.fromisoformat(now.replace("Z", "+00:00"))
                 cutoff = (now_dt - timedelta(hours=threshold_hours)).isoformat(timespec="seconds")
                 window_start = (now_dt - timedelta(hours=threshold_hours * 2)).isoformat(timespec="seconds")
+                # 1. kurze Read-Txn: Kandidaten + letzte Offline-Meldung laden
                 with db.connect(db_path) as conn:
                     rows = conn.execute(
                         "SELECT id, ip_last, mac, vendor, last_seen FROM devices "
                         "WHERE last_seen < ? AND last_seen > ?",
                         (cutoff, window_start),
                     ).fetchall()
-                    for r in rows:
-                        # suppress repeated offline notifications within threshold
+                    candidates = [dict(r) for r in rows]
+                    last_offline: dict[int, str] = {}
+                    for c in candidates:
                         recent = conn.execute(
                             "SELECT ts FROM scan_history WHERE device_id=? AND scan_type='offline' "
                             "ORDER BY ts DESC LIMIT 1",
-                            (r["id"],),
+                            (c["id"],),
                         ).fetchone()
-                        if recent and recent["ts"] >= cutoff:
-                            continue
+                        if recent:
+                            last_offline[c["id"]] = recent["ts"]
+                # 2. HTTP ausserhalb der Txn
+                to_record: list[dict] = []
+                for r in candidates:
+                    if last_offline.get(r["id"], "") >= cutoff:
+                        continue
+                    try:
                         _notif.notify_offline_device(
                             device_id=r["id"],
                             ip=r["ip_last"] or "",
@@ -565,29 +593,40 @@ def run_scan(db_path: str | None = None) -> dict[str, Any]:
                             threshold_hours=threshold_hours,
                             db_path=db_path,
                         )
-                        conn.execute(
-                            "INSERT INTO scan_history(device_id, ts, scan_type, ip, raw) VALUES(?,?,?,?,?)",
-                            (r["id"], now, "offline", r["ip_last"], None),
-                        )
-                        offline_count += 1
-            except Exception:
-                pass
+                    except Exception as exc:
+                        _log.warning("offline notify failed %s: %s", r["mac"], exc)
+                    to_record.append(r)
+                # 3. kurze Write-Txn: batch INSERT
+                if to_record:
+                    with db.connect(db_path) as conn:
+                        for r in to_record:
+                            conn.execute(
+                                "INSERT INTO scan_history(device_id, ts, scan_type, ip, raw) VALUES(?,?,?,?,?)",
+                                (r["id"], now, "offline", r["ip_last"], None),
+                            )
+                            offline_count += 1
+            except Exception as exc:
+                logging.getLogger(__name__).warning("offline detection failed: %s", exc)
 
-    # MQTT publish (best effort)
+    # MQTT publish (best effort, errors inside publish_all)
     try:
         from . import mqtt as _mqtt
         if _mqtt.is_configured(db_path):
             _mqtt.publish_all(db_path)
-    except Exception:
-        pass
+    except Exception as exc:
+        import logging as _logging2
+        _logging2.getLogger(__name__).warning("mqtt publish_all failed: %s", exc)
 
-    return {
+    result: dict[str, Any] = {
         "total": len(hosts),
         "new": len(new_devices),
         "new_macs": [h.mac for _, h in new_devices],
         "offline": offline_count,
         "timestamp": now,
     }
+    if range_errors:
+        result["range_errors"] = range_errors
+    return result
 
 
 def run_detail_scan_for_all(db_path: str | None = None) -> dict[str, Any]:
@@ -720,10 +759,21 @@ def run_detail_scan_for_all(db_path: str | None = None) -> dict[str, Any]:
         from . import mqtt as _mqtt2
         if _mqtt2.is_configured(db_path):
             _mqtt2.publish_all(db_path)
-    except Exception:
-        pass
+    except Exception as exc:
+        import logging as _logging3
+        _logging3.getLogger(__name__).warning("mqtt publish_all failed: %s", exc)
     return {"scanned": scanned, "updated": updated, "external": {},
             "timestamp": now}
+
+
+def _cfg_float(cfg: dict[str, str], key: str, default: float, minimum: float = 0.5, maximum: float = 300.0) -> float:
+    import logging
+    try:
+        val = float(cfg.get(key, default) or default)
+    except (ValueError, TypeError):
+        logging.getLogger(__name__).warning("invalid config %s, using default %s", key, default)
+        return default
+    return max(minimum, min(maximum, val))
 
 
 def _should_sync_opnsense(cfg: dict[str, str]) -> bool:
@@ -746,6 +796,8 @@ def _should_sync_opnsense(cfg: dict[str, str]) -> bool:
 
 def sync_opnsense(db_path: str | None = None, force: bool = False) -> int:
     """Fetch OPNsense hosts and fill missing device data. Returns count of synced devices."""
+    import logging
+    _log = logging.getLogger(__name__)
     cfg = db.get_config(db_path)
     enabled = cfg.get("opnsense_enabled", "0") == "1"
     if not enabled:
@@ -758,12 +810,22 @@ def sync_opnsense(db_path: str | None = None, force: bool = False) -> int:
     if not url or not key or not secret:
         return 0
     verify = cfg.get("opnsense_verify_tls", "1") == "1"
-    tout = float(cfg.get("opnsense_timeout", "10") or "10")
+    tout = _cfg_float(cfg, "opnsense_timeout", 10.0)
     now = now_iso()
-    synced = _sync_opnsense_data(url, key, secret, verify, tout, now, db_path)
-    # store global last sync for throttling
+    try:
+        synced = _sync_opnsense_data(url, key, secret, verify, tout, now, db_path)
+    except Exception as exc:
+        _log.warning("opnsense sync failed: %s", exc)
+        try:
+            db.set_config("opnsense_last_error", str(exc)[:500], db_path)
+        except Exception:
+            pass
+        raise
+    # only advance throttle on success (no exception); [] from API-down stays throttled
+    # only after retry inside opnsense client (transients already retried there)
     try:
         db.set_config("opnsense_last_sync", now, db_path)
+        db.set_config("opnsense_last_error", "", db_path)
     except Exception:
         pass
     return synced
@@ -813,7 +875,7 @@ def sync_external_integrations(db_path: str | None = None) -> dict[str, int]:
         rows = integrations.fetch_librenms(
             cfg.get("librenms_url", ""), cfg.get("librenms_token", ""),
             cfg.get("librenms_verify_tls", "1") == "1",
-            float(cfg.get("librenms_timeout", "10") or "10"),
+            _cfg_float(cfg, "librenms_timeout", 10.0),
         )
         for row in rows:
             ip = str(row.get("ip", row.get("ip_address", "")))
@@ -827,7 +889,7 @@ def sync_external_integrations(db_path: str | None = None) -> dict[str, int]:
             cfg.get("greenbone_report_url", ""),
             cfg.get("greenbone_username", ""), cfg.get("greenbone_password", ""),
             cfg.get("greenbone_verify_tls", "1") == "1",
-            float(cfg.get("greenbone_timeout", "30") or "30"),
+            _cfg_float(cfg, "greenbone_timeout", 30.0, maximum=300.0),
         )
         # Generated reports often contain a host list; map those by IP.
         hosts = report.get("hosts", report.get("results", []))

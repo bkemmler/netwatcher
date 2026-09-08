@@ -207,8 +207,9 @@ fi
 usermod -aG arpwatch "$NETWATCHER_USER" 2>/dev/null || true
 
 log "Erstelle Verzeichnisse …"
-mkdir -p "$NETWATCHER_DB_DIR"
+install -d -m 750 -o "$NETWATCHER_USER" -g "$NETWATCHER_USER" "$NETWATCHER_DB_DIR"
 chown -R "$NETWATCHER_USER":"$NETWATCHER_USER" "$NETWATCHER_HOME"
+chmod 750 "$NETWATCHER_HOME" 2>/dev/null || true
 
 # 3) Repo-Dateien kopieren (falls wir nicht schon im Ziel liegen)
 if [[ "$REPO_ROOT" != "$NETWATCHER_REPO" ]]; then
@@ -256,16 +257,18 @@ sudo -u "$NETWATCHER_USER" bash -lc "
   cd '$NETWATCHER_REPO'
   .venv/bin/python -m netwatcher init-db
 "
+chmod 640 "$NETWATCHER_DB" 2>/dev/null || true
+chown "$NETWATCHER_USER":"$NETWATCHER_USER" "$NETWATCHER_DB" 2>/dev/null || true
 
 # Admin-User interaktiv anlegen (nur falls noch keiner existiert)
 read -rp "Admin-Benutzername [admin]: " ADMIN_USER
 ADMIN_USER="${ADMIN_USER:-admin}"
-# Passwort via python prüfen, ob user schon existiert
-EXISTING=$(sudo -u "$NETWATCHER_USER" bash -lc "
+# Passwort via python prüfen, ob user schon existiert (ADMIN_USER via Env, kein Inline-Expand)
+EXISTING=$(sudo -u "$NETWATCHER_USER" env "ADMIN_USER=$ADMIN_USER" bash -lc "
   export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
   set -a; source $DEFAULTS_FILE; set +a
   cd '$NETWATCHER_REPO'
-  .venv/bin/python -c 'from netwatcher import db,os; u=db.get_user(\"$ADMIN_USER\"); print(\"1\" if u else \"0\")'
+  .venv/bin/python -c 'from netwatcher import db; import os; u=db.get_user(os.environ.get(\"ADMIN_USER\",\"\")); print(\"1\" if u else \"0\")'
 " 2>/dev/null || echo "0")
 if [[ "$EXISTING" == "1" ]]; then
   warn "Benutzer '$ADMIN_USER' existiert bereits – kein neues Passwort erforderlich."
@@ -274,18 +277,24 @@ else
     read -srp "Passwort für '$ADMIN_USER': " ADMIN_PW; echo
     read -srp "Wiederholung: " ADMIN_PW2; echo
     if [[ "$ADMIN_PW" == "$ADMIN_PW2" && -n "$ADMIN_PW" ]]; then
-      if [[ ${#ADMIN_PW} -lt 6 ]]; then warn "Passwort zu kurz (min. 6 Zeichen)"; continue; fi
+      if [[ ${#ADMIN_PW} -lt 12 ]]; then warn "Passwort zu kurz (min. 12 Zeichen)"; continue; fi
       break
     fi
     warn "Passwörter stimmen nicht überein oder sind leer – erneut versuchen."
   done
-  if [[ "$ADMIN_PW" == *"'"* ]]; then fatal "Passwort darf kein Hochkomma enthalten."; fi
-  sudo -u "$NETWATCHER_USER" bash -lc "
+  # Passwort via 0600-Tempfile statt argv (kein ps-Leak, keine Quote-Probleme)
+  PW_FILE="$(mktemp)"
+  chmod 600 "$PW_FILE"
+  printf '%s' "$ADMIN_PW" > "$PW_FILE"
+  unset ADMIN_PW ADMIN_PW2
+  chown "$NETWATCHER_USER":"$NETWATCHER_USER" "$PW_FILE"
+  sudo -u "$NETWATCHER_USER" env "ADMIN_USER=$ADMIN_USER" "PW_FILE=$PW_FILE" bash -lc "
     export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     set -a; source $DEFAULTS_FILE; set +a
     cd '$NETWATCHER_REPO'
-    .venv/bin/python -m netwatcher add-user '$ADMIN_USER' --password '$ADMIN_PW'
+    .venv/bin/python -m netwatcher add-user \"\$ADMIN_USER\" --password-file \"\$PW_FILE\"
   "
+  rm -f "$PW_FILE"
 fi
 
 # 7) sudoers-Eintrag, damit der System-User arp-scan/nmap als root ausführen darf.

@@ -5,6 +5,7 @@ Description=Run Netwatcher arpwatch sync every 15 minutes (fixed)
 OnBootSec=2min
 OnUnitActiveSec=15min
 AccuracySec=10s
+RandomizedDelaySec=30s
 Persistent=true
 
 [Install]

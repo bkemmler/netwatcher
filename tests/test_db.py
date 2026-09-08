@@ -190,21 +190,21 @@ def test_device_history_dedup_first(tmp_db):
 def test_cleanup_old_history(tmp_db, monkeypatch):
     from datetime import datetime, timedelta, timezone
 
-    # Use yesterday as the "target" date
-    yesterday = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
+    # Entries older than retention (default 30d) are deleted, first per device kept
+    old = (datetime.now(timezone.utc) - timedelta(days=40)).strftime("%Y-%m-%d")
 
     dev_id, _ = db.upsert_device(
         "aa:bb:cc:dd:ee:ff", "10.0.0.1", "V", "O",
-        f"{yesterday}T08:00:00", db_path=tmp_db, insert_history=True, scan_type="arp",
+        f"{old}T08:00:00", db_path=tmp_db, insert_history=True, scan_type="arp",
     )
     with db.connect(tmp_db) as conn:
         conn.execute(
             "INSERT INTO scan_history(device_id, ts, scan_type, ip) VALUES(?,?,?,?)",
-            (dev_id, f"{yesterday}T09:00:00", "arp", "10.0.0.2"),
+            (dev_id, f"{old}T09:00:00", "arp", "10.0.0.2"),
         )
         conn.execute(
             "INSERT INTO scan_history(device_id, ts, scan_type, ip) VALUES(?,?,?,?)",
-            (dev_id, f"{yesterday}T10:00:00", "arp", "10.0.0.3"),
+            (dev_id, f"{old}T10:00:00", "arp", "10.0.0.3"),
         )
 
     deleted = db.cleanup_old_history(tmp_db)

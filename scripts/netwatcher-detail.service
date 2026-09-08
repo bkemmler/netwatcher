@@ -11,7 +11,8 @@ Environment="NETWATCHER_DB=__NETWATCHER_DB__"
 Environment="NETWATCHER_CACHE_DIR=__NETWATCHER_DB_DIR__/cache"
 Environment="NETWATCHER_REMOTE_INTEGRATIONS=__NETWATCHER_REMOTE_INTEGRATIONS__"
 Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-ExecStart=__NETWATCHER_BIN__ detail-scan
+ExecStart=/usr/bin/flock -n /run/netwatcher-detail.lock __NETWATCHER_BIN__ detail-scan
+TimeoutStartSec=12h
 
 # nmap OS detection needs elevated network privileges.
 NoNewPrivileges=true

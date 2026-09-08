@@ -48,7 +48,7 @@
       </div>
       <div class="col-md-8">
         <label class="form-label">{{ t("API-Token") }}</label>
-        <input type="password" name="librenms_token" class="form-control" value="{{ cfg.get('librenms_token','') }}">
+        <input type="password" name="librenms_token" class="form-control" value="" placeholder="•••••••• (leer = behalten)" autocomplete="new-password">
       </div>
       <div class="col-md-4 form-check align-self-end">
         <input class="form-check-input" type="checkbox" name="librenms_enabled" value="1" id="librenms_enabled" {% if cfg.get('librenms_enabled','0') == '1' %}checked{% endif %}>
@@ -74,7 +74,7 @@
       </div>
       <div class="col-md-6">
         <label class="form-label">{{ t("Passwort") }}</label>
-        <input type="password" name="greenbone_password" class="form-control" value="{{ cfg.get('greenbone_password','') }}">
+        <input type="password" name="greenbone_password" class="form-control" value="" placeholder="•••••••• (leer = behalten)" autocomplete="new-password">
       </div>
       <div class="col-md-6 form-check">
         <input class="form-check-input" type="checkbox" name="greenbone_enabled" value="1" id="greenbone_enabled" {% if cfg.get('greenbone_enabled','0') == '1' %}checked{% endif %}>
@@ -158,11 +158,11 @@
       </div>
       <div class="col-md-6">
         <label class="form-label">{{ t("API-Key") }}</label>
-        <input type="text" name="opnsense_api_key" class="form-control" value="{{ cfg.get('opnsense_api_key','') }}">
+        <input type="password" name="opnsense_api_key" class="form-control" value="" placeholder="•••••••• (leer = behalten)" autocomplete="new-password">
       </div>
       <div class="col-md-6">
         <label class="form-label">{{ t("API-Secret") }}</label>
-        <input type="password" name="opnsense_api_secret" class="form-control" value="{{ cfg.get('opnsense_api_secret','') }}">
+        <input type="password" name="opnsense_api_secret" class="form-control" value="" placeholder="•••••••• (leer = behalten)" autocomplete="new-password">
       </div>
       <div class="col-12 form-check">
         <input class="form-check-input" type="checkbox" name="opnsense_verify_tls" value="1" id="opn_tls" {% if cfg.get('opnsense_verify_tls','1') == '1' %}checked{% endif %}>
@@ -183,7 +183,7 @@
       </div>
       <div class="col-md-6">
         <label class="form-label">{{ t("App Token") }}</label>
-        <input type="text" name="gotify_token" class="form-control" value="{{ cfg.gotify_token }}">
+        <input type="password" name="gotify_token" class="form-control" value="" placeholder="•••••••• (leer = behalten)" autocomplete="new-password">
       </div>
       <div class="col-12 form-check">
         <input class="form-check-input" type="checkbox" name="notify_on_new" value="1" id="non" {% if cfg.notify_on_new == '1' %}checked{% endif %}>
@@ -246,7 +246,7 @@
       </div>
       <div class="col-md-8">
         <label class="form-label">API Token</label>
-        <input type="text" name="api_token" class="form-control" value="{{ cfg.get('api_token','') }}" placeholder="wird bei Generierung gefüllt">
+        <input type="password" name="api_token" class="form-control" value="" placeholder="•••••••• (leer = behalten, Generierung unten)" autocomplete="new-password">
         <div class="form-text">{{ t("Header:") }}<code>X-API-Token: &lt;token&gt;</code> oder <code>Authorization: Bearer &lt;token&gt;</code>. Endpoints: <code>/api/v1/devices</code>, <code>/api/v1/devices/&lt;id&gt;</code>, <code>/api/v1/stats</code></div>
       </div>
       <div class="col-md-4 align-self-end">
@@ -280,7 +280,7 @@
       </div>
       <div class="col-md-6">
         <label class="form-label">{{ t("Passwort") }}</label>
-        <input type="password" name="mqtt_password" class="form-control" value="{{ cfg.get('mqtt_password','') }}">
+        <input type="password" name="mqtt_password" class="form-control" value="" placeholder="•••••••• (leer = behalten)" autocomplete="new-password">
       </div>
       <div class="col-md-6">
         <label class="form-label">{{ t("Topic Prefix") }}</label>
@@ -304,7 +304,16 @@
 <div class="card mb-3 mt-4">
   <div class="card-header">{{ t("Verlauf bereinigen") }}</div>
   <div class="card-body">
-    <p class="small text-muted mb-2">{{ t("Löscht alle Verlaufseinträge vom Vortag, behält aber den allerersten Scan pro Gerät.") }}</p>
+    <p class="small text-muted mb-2">{{ t("Löscht Verlaufseinträge älter als Retention, behält aber den allerersten Scan pro Gerät.") }}</p>
+    <form method="post" action="{{ url_for('config_page') }}" class="row g-2 mb-2">
+      <div class="col-md-4">
+        <label class="form-label">{{ t("Retention (Tage)") }}</label>
+        <input type="number" name="history_retention_days" min="1" max="365" class="form-control form-control-sm" value="{{ cfg.get('history_retention_days','30') }}">
+      </div>
+      <div class="col-md-2 align-self-end">
+        <button class="btn btn-outline-primary btn-sm">{{ t("Speichern") }}</button>
+      </div>
+    </form>
     <form method="post" action="{{ url_for('cleanup_history') }}">
       <button class="btn btn-outline-secondary btn-sm">{{ t("Jetzt bereinigen") }}</button>
     </form>

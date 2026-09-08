@@ -12,6 +12,33 @@ import requests
 logger = logging.getLogger(__name__)
 
 
+def _retry_request(method: str, endpoint: str, tries: int = 3, **kwargs):
+    """GET/POST with exp backoff on transient errors. Raises last error."""
+    import time
+    import requests as _req
+    last_exc: Exception | None = None
+    for attempt in range(tries):
+        try:
+            if method == "GET":
+                resp = _req.get(endpoint, **kwargs)
+            else:
+                resp = _req.post(endpoint, **kwargs)
+            # retry only on 502/503/504
+            if resp.status_code in (502, 503, 504) and attempt < tries - 1:
+                time.sleep(1 * (2 ** attempt))
+                continue
+            return resp
+        except _req.exceptions.RequestException as exc:
+            last_exc = exc
+            if attempt < tries - 1:
+                time.sleep(1 * (2 ** attempt))
+                continue
+            raise
+    if last_exc:
+        raise last_exc
+    raise RuntimeError("request failed")
+
+
 @dataclass
 class OpnHost:
     hostname: str | None = None
@@ -31,8 +58,8 @@ def fetch_active_leases(
     """Fetch active Dnsmasq leases, including IPv6 leases when exposed."""
     endpoint = url.rstrip("/") + "/api/dnsmasq/leases/search"
     try:
-        response = requests.get(
-            endpoint, auth=(api_key, api_secret), verify=verify_tls, timeout=timeout
+        response = _retry_request(
+            "GET", endpoint, auth=(api_key, api_secret), verify=verify_tls, timeout=timeout
         )
         response.raise_for_status()
         data = response.json()
@@ -72,8 +99,8 @@ def fetch_static_hosts(
     row_count = 100
     while True:
         try:
-            resp = requests.post(
-                base,
+            resp = _retry_request(
+                "POST", base,
                 json={"current": current, "rowCount": row_count},
                 auth=auth,
                 verify=verify_tls,

@@ -2,9 +2,10 @@
 Description=Run Netwatcher OPNsense sync every hour (configurable via opnsense_interval_hours)
 
 [Timer]
-OnBootSec=3min
+OnBootSec=10min
 OnUnitActiveSec=1h
 AccuracySec=60s
+RandomizedDelaySec=5m
 Persistent=true
 
 [Install]

@@ -2,9 +2,10 @@
 Description=Run Netwatcher nmap detail scan every 6 hours
 
 [Timer]
-OnBootSec=2min
+OnBootSec=5min
 OnUnitActiveSec=6h
 AccuracySec=60s
+RandomizedDelaySec=5m
 Persistent=true
 
 [Install]
