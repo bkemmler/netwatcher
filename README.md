@@ -186,11 +186,11 @@ login users). The old Flask pages stay until the new UI is accepted; Flask stays
 REST API, `/healthz` and export.
 
 **Prerequisite:** clone uikit into `.uikit` in the project folder (not committed, listed in
-`.gitignore`; do not modify it). Tested with commit `fd5c381`:
+`.gitignore`; do not modify it). Tested with commit `d5ebb26`:
 
 ```sh
 git clone https://github.com/bkemmler/uikit.git .uikit
-git -C .uikit checkout fd5c381
+git -C .uikit checkout d5ebb26
 ```
 
 Clone it before copying the project to the server; `install.sh` copies `.uikit` along.

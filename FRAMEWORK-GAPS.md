@@ -1,11 +1,15 @@
 # Framework gaps (uikit) found by NetWatcher
 
-uikit commit used: `fd5c381` (gaps first reported against `29fd311`). Nothing here is rebuilt
+uikit commit used: `d5ebb26` (gaps first reported against `29fd311`). Nothing here is rebuilt
 inside NetWatcher; each gap lists the interim workaround.
 
 Closed upstream in `900f8ea`/`fd5c381`: G4 (column `visible`), G5 (column `badges`), G9 (chart
 `stepped`, `y_labels`), G10 (input `suggestions`), G11 (`stat` tile). They stay listed for history;
-all five are used by the device views. Still open: G1, G2, G3, G6, G7, G8, G12, G13.
+all five are used by the device views.
+
+Closed upstream in `540df24` (login option, `users=`/`tls=`): G1 and G3. Not used by NetWatcher yet;
+the Flask login stays the gate until switching is decided (separate user file with scrypt, TLS
+certificate needed). Still open: G2, G6, G7, G8, G12, G13, G14.
 
 | # | Missing | Needed for | Urgency | Workaround for now |
 |---|---|---|---|---|
@@ -22,3 +26,4 @@ all five are used by the device views. Still open: G1, G2, G3, G6, G7, G8, G12, 
 | G11 | Clickable stat tiles / cards | Device list statistic filters (all, known, unknown, offline, new, duplicate IPs) | low | Buttons showing the counts. |
 | G12 | Active/selected marker for `stat` tiles | Show which statistic filter is active (old UI highlights the card) | low | The status `select` next to the search shows the active filter; a second click on a tile clears it. |
 | G13 | `visible`/`enabled` for a `tab` | Hide the device detail tab while no device is open | low | Tab always shown; it displays a hint text until a device is opened. |
+| G14 | Own HTTP routes in the uikit server (plain GET/JSON beside the UI) | REST API `/api/v1/*` (token, for scripts/monitoring) and unauthenticated `/healthz`; together with G7 the reason Flask cannot be removed | medium | Flask keeps serving API, healthz and export. |

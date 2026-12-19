@@ -12,7 +12,7 @@ abgedeckt; sie werden hier nur als Bezug für die neue Oberfläche geführt.
 - 🔧 R1.4 Keine Inline-Skripte (CSP `script-src 'self'`): Bearbeiten-Modus, Spaltenauswahl, Seitengröße und Verlaufsdiagramm über `static/*.js`. Test `tests/test_csp.py`; Browserprüfung offen.
 
 ## 2 Umstellung auf uikit (Web-Pilot)
-- ✅ R2.1 uikit liegt geklont unter `.uikit` (nicht committet); genutzter Commit `fd5c381` steht im README; `.uikit/python` wird relativ zum Projektordner auf `sys.path` gesetzt. In `.uikit` wird nichts geändert.
+- ✅ R2.1 uikit liegt geklont unter `.uikit` (nicht committet); genutzter Commit `d5ebb26` steht im README (Check, pytest und Smoke-Test damit gelaufen); `.uikit/python` wird relativ zum Projektordner auf `sys.path` gesetzt. In `.uikit` wird nichts geändert.
 - ✅ R2.2 Neue Oberfläche als eigener Prozess `python -m netwatcher ui`: Template `netwatcher/ui/netwatcher.ui.json`, Texte `i18n/de.json` und `i18n/en.json`, Logik in Python. `uikit_check` ok, alle Textschlüssel in DE/EN vorhanden.
 - ✅ R2.3 Erreichbarkeit: uikit-Prozess im LAN **mit Zugriffstoken**; Zugang nur über den Flask-Login: Route `/ui` (nur angemeldet) leitet mit dem Token weiter. Token-Datei `0600` neben der DB, neuer Token bei jedem Start. Bind-Adresse und Port konfigurierbar (Entscheidung des Nutzers 2026-12-19). Grenzen: Abmelden widerruft den Token nicht, ein Token für alle, ohne TLS mitlesbar.
 - ✅ R2.4 Secrets (API-Token, Passwörter, Keys) kommen nie in den uikit-Zustand; Eingabefelder für Secrets bleiben leer, leer = behalten. Neues API-Token nur einmal als Toast. Tests `test_config_secrets_*`, `test_handlers`.
