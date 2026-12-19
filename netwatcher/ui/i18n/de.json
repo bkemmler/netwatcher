@@ -44,7 +44,6 @@
   "mf.col_vendor": "Hersteller",
   "mf.col_count": "Anzahl Geräte",
   "mf.hint": "Doppelklick auf einen Hersteller zeigt seine Geräte.",
-  "det.none": "Kein Gerät gewählt. Doppelklick auf ein Gerät in der Liste öffnet es hier.",
   "det.back": "← Zurück",
   "det.device": "Gerät",
   "det.edit": "Metadaten bearbeiten",

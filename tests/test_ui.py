@@ -112,6 +112,24 @@ def test_tls_files_only_as_pair(tmp_db):
     assert ui.tls_files(tmp_db) == (str(base / "ui.crt"), str(base / "ui.key"))
 
 
+def test_template_tiles_mark_their_filter_and_detail_tab_hides():
+    tpl = json.loads((ui.HERE / "netwatcher.ui.json").read_text(encoding="utf-8"))
+
+    def walk(node):
+        if isinstance(node, dict):
+            yield node
+            for v in node.values():
+                yield from walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from walk(v)
+
+    tiles = {n["on_click"]: n["active"] for n in walk(tpl) if n.get("type") == "stat" and n.get("on_click")}
+    assert tiles == {f"dev.stat_{f or 'all'}": {"path": "dev.filter", "eq": f} for f in ui.STATUS_FILTERS}
+    detail = [n for n in walk(tpl) if n.get("type") == "tab" and n.get("title") == "@tab.detail"]
+    assert [t.get("visible") for t in detail] == ["{det.id}"]
+
+
 def test_serve_without_users_stops(tmp_db):
     with pytest.raises(SystemExit, match="add-user"):
         ui.serve(tmp_db)

@@ -44,7 +44,6 @@
   "mf.col_vendor": "Manufacturer",
   "mf.col_count": "Devices",
   "mf.hint": "Double-click a manufacturer to show its devices.",
-  "det.none": "No device selected. Double-click a device in the list to open it here.",
   "det.back": "← Back",
   "det.device": "Device",
   "det.edit": "Edit metadata",

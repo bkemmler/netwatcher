@@ -55,12 +55,12 @@
                 "type": "row",
                 "gap": "m",
                 "children": [
-                  { "type": "stat", "id": "stat_all", "text": "{dev.stats.all}", "label": "@dev.stat_all", "on_click": "dev.stat_all" },
-                  { "type": "stat", "id": "stat_known", "text": "{dev.stats.known}", "label": "@dev.stat_known", "on_click": "dev.stat_known" },
-                  { "type": "stat", "id": "stat_unknown", "text": "{dev.stats.unknown}", "label": "@dev.stat_unknown", "on_click": "dev.stat_unknown" },
-                  { "type": "stat", "id": "stat_offline", "text": "{dev.stats.offline}", "label": "@dev.stat_offline", "on_click": "dev.stat_offline" },
-                  { "type": "stat", "id": "stat_new", "text": "{dev.stats.new}", "label": "@dev.stat_new", "on_click": "dev.stat_new" },
-                  { "type": "stat", "id": "stat_duplicate", "text": "{dev.stats.duplicate}", "label": "@dev.stat_duplicate", "on_click": "dev.stat_duplicate" }
+                  { "type": "stat", "id": "stat_all", "text": "{dev.stats.all}", "label": "@dev.stat_all", "on_click": "dev.stat_all", "active": { "path": "dev.filter", "eq": "" } },
+                  { "type": "stat", "id": "stat_known", "text": "{dev.stats.known}", "label": "@dev.stat_known", "on_click": "dev.stat_known", "active": { "path": "dev.filter", "eq": "known" } },
+                  { "type": "stat", "id": "stat_unknown", "text": "{dev.stats.unknown}", "label": "@dev.stat_unknown", "on_click": "dev.stat_unknown", "active": { "path": "dev.filter", "eq": "unknown" } },
+                  { "type": "stat", "id": "stat_offline", "text": "{dev.stats.offline}", "label": "@dev.stat_offline", "on_click": "dev.stat_offline", "active": { "path": "dev.filter", "eq": "offline" } },
+                  { "type": "stat", "id": "stat_new", "text": "{dev.stats.new}", "label": "@dev.stat_new", "on_click": "dev.stat_new", "active": { "path": "dev.filter", "eq": "new" } },
+                  { "type": "stat", "id": "stat_duplicate", "text": "{dev.stats.duplicate}", "label": "@dev.stat_duplicate", "on_click": "dev.stat_duplicate", "active": { "path": "dev.filter", "eq": "duplicate" } }
                 ]
               },
               {
@@ -160,12 +160,11 @@
           {
             "type": "tab",
             "title": "@tab.detail",
+            "visible": "{det.id}",
             "children": [
-              { "type": "text", "text": "@det.none", "style": "muted", "visible": "{!det.id}" },
               {
                 "type": "column",
                 "gap": "m",
-                "visible": "{det.id}",
                 "children": [
                   {
                     "type": "row",

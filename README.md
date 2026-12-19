@@ -194,11 +194,11 @@ the REST API and `/healthz`; the old Flask pages are removed. Flask goes away on
 downloads and own HTTP routes (`FRAMEWORK-GAPS.md` G7, G14).
 
 **Prerequisite:** clone uikit into `.uikit` in the project folder (not committed, listed in
-`.gitignore`; do not modify it). Tested with commit `d5ebb26`:
+`.gitignore`; do not modify it). Tested with commit `bc41a68`:
 
 ```sh
 git clone https://github.com/bkemmler/uikit.git .uikit
-git -C .uikit checkout d5ebb26
+git -C .uikit checkout bc41a68
 ```
 
 Clone it before copying the project to the server; `install.sh` copies `.uikit` along.
