@@ -1,7 +1,7 @@
-"""uikit front end of NetWatcher (replaces the Jinja views; the old UI stays until acceptance).
+"""uikit front end of NetWatcher (the only web UI; Flask keeps the REST API and /healthz).
 
 Start: python -m netwatcher ui
-Access only through the Flask login: /ui reads the token file written here and redirects.
+Login: uikit login option with the user file next to the DB; TLS if ui.crt and ui.key exist there.
 """
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
 
 from .. import db
 from ..translations import gettext
@@ -59,16 +58,23 @@ def remote_enabled() -> bool:
     return os.environ.get("NETWATCHER_REMOTE_INTEGRATIONS", "0") == "1"
 
 
-def token_path(db_path: str | None = None) -> Path:
-    """Token file next to the DB; Flask /ui reads it."""
-    return db.get_db_path(db_path).parent / "ui.token"
+def users_path(db_path: str | None = None) -> Path:
+    """uikit user file (scrypt hashes, 0600) next to the DB."""
+    return db.get_db_path(db_path).parent / "ui-users.json"
 
 
-def write_token(path: Path, token: str) -> None:
-    fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(token)
-    os.chmod(path, 0o600)  # the mode of os.open does not apply to an existing file
+def tls_files(db_path: str | None = None) -> tuple[str, str] | None:
+    """(cert, key) next to the DB if both exist; install.sh creates a self-signed pair."""
+    base = db.get_db_path(db_path).parent
+    cert, key = base / "ui.crt", base / "ui.key"
+    return (str(cert), str(key)) if cert.is_file() and key.is_file() else None
+
+
+def load_uikit() -> None:
+    if not UIKIT.is_dir():
+        raise SystemExit(f"uikit not found in {UIKIT.parent}. Run: git clone https://github.com/bkemmler/uikit.git .uikit")
+    if str(UIKIT) not in sys.path:
+        sys.path.insert(0, str(UIKIT))
 
 
 def _parse_utc(iso: str | None) -> datetime | None:
@@ -182,17 +188,6 @@ def device_stats(db_path: str | None, cfg: dict) -> dict[str, int]:
         return db.list_devices(stale_hours=stale_hours(cfg), page_size=1, db_path=db_path, **kw)[1]
     return {"all": n(), "known": n(known_only=True), "unknown": n(known_only=False),
             "offline": n(stale_only=True), "new": n(new_only=True), "duplicate": n(duplicate_only=True)}
-
-
-def export_links(base: str, f: dict, sort: dict | None) -> dict[str, str]:
-    """Links to the Flask export for the current filter; empty while Flask's address is unknown."""
-    if not base:
-        return {"export_csv": "", "export_json": ""}
-    sort = sort or {}
-    params = {"q": f.get("search") or "", "vendor": f.get("vendor") or "", "tag": f.get("tag") or "",
-              "filter": f.get("filter") or "", "sort": sort.get("key") or "first_seen", "dir": sort.get("dir") or "desc"}
-    return {f"export_{fmt}": f"{base.rstrip('/')}/export?" + urlencode({"format": fmt, **params})
-            for fmt in ("csv", "json")}
 
 
 def _detail_facts(d: dict, cfg: dict, lang: str) -> tuple[list[dict], list[dict]]:
@@ -309,10 +304,7 @@ def spawn(db_path: str | None, *args: str) -> None:
 
 
 def build_app(db_path: str | None = None, host: str | None = None, port: int | None = None):
-    if not UIKIT.is_dir():
-        raise SystemExit(f"uikit not found in {UIKIT.parent}. Run: git clone https://github.com/bkemmler/uikit.git .uikit")
-    if str(UIKIT) not in sys.path:
-        sys.path.insert(0, str(UIKIT))
+    load_uikit()
     from uikit import App
     from .. import scanner
 
@@ -325,7 +317,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
         HERE / "netwatcher.ui.json", state=state, mode="dark", lang=lang,
         host=host or cfg.get("ui_bind_host", "0.0.0.0"),
         port=int(port or cfg.get("ui_bind_port", "5001")),
-        token=True,
+        users=users_path(db_path), tls=tls_files(db_path),  # login option: no access token
     )
     tr = lambda s: gettext(s, app.lang or "de")  # noqa: E731
 
@@ -334,7 +326,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
 
     def refresh_devices(stats: bool = False) -> None:
         cfg_now = db.get_config(db_path)
-        upd = {f"dev.{k}": v for k, v in export_links(cfg_now.get("web_public_url", ""), dev_filter(), app.get("dev.sort")).items()}
+        upd: dict[str, Any] = {}
         if stats:
             upd.update({f"dev.stats.{k}": v for k, v in device_stats(db_path, cfg_now).items()})
             upd["dev.stale_hours"] = stale_hours(cfg_now)
@@ -578,26 +570,31 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
 
 
 def add_user(db_path: str | None, username: str, password: str) -> str | None:
-    """Create a login user like Flask /config/users; returns the error msgid or None."""
+    """Create a login user in the uikit user file; returns the error msgid or None."""
+    load_uikit()
+    from uikit import auth
+    name = auth.clean_name(username)
     if not username or not password:
         return "Benutzername und Passwort erforderlich"
-    if len(password) < 12:
+    if not name:
+        return "Ungültiger Benutzername (a-z, 0-9, . _ @ -)"
+    if len(password) < auth.MIN_PASSWORD:
         return "Passwort zu kurz (min. 12 Zeichen)"
-    if db.get_user(username, db_path):
+    path = users_path(db_path)
+    if path.exists() and name in auth.read_users(path):  # set_user would overwrite the password
         return "Benutzer existiert bereits"
-    import bcrypt
-    db.add_user(username, bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode(), db_path)
+    auth.set_user(path, name, password)
     return None
 
 
 def serve(db_path: str | None = None, host: str | None = None, port: int | None = None) -> None:
-    """Run until SIGTERM/Ctrl+C. Not app.run(): it prints the token to stdout (journal)."""
+    """Run until SIGTERM/Ctrl+C."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    if not users_path(db_path).exists():
+        raise SystemExit(f"No UI users yet ({users_path(db_path)}). Create one: netwatcher add-user NAME")
     app = build_app(db_path, host, port)
     app.start()
-    path = token_path(db_path)
-    write_token(path, app.token)
-    log.info("uikit UI listening on %s, token file %s", app.url, path)
+    log.info("uikit UI listening on %s", app.url)
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     try:
@@ -606,4 +603,3 @@ def serve(db_path: str | None = None, host: str | None = None, port: int | None 
         pass
     finally:
         app.close()
-        path.unlink(missing_ok=True)

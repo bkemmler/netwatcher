@@ -36,7 +36,9 @@
             { "value": "full", "label": "@scan.full" }
           ] },
           { "type": "button", "text": "@scan.profile", "on_click": "scan.profile" },
-          { "type": "button", "text": "@btn.reload", "on_click": "dev.reload" }
+          { "type": "button", "text": "@btn.reload", "on_click": "dev.reload" },
+          { "type": "text", "text": "{uikit.user}", "style": "muted", "visible": "{uikit.user}" },
+          { "type": "button", "text": "@btn.logout", "on_click": "uikit.logout", "visible": "{uikit.user}" }
         ]
       },
       {
@@ -123,14 +125,7 @@
                   { "key": "last_seen", "title": "@col.last_seen", "width": 150, "sortable": true, "visible": "{dev.cols.last_seen}" }
                 ]
               },
-              {
-                "type": "row",
-                "gap": "m",
-                "children": [
-                  { "type": "text", "text": "@dev.hint", "style": "muted", "grow": 1 },
-                  { "type": "richtext", "text": "@dev.export", "visible": "{dev.export_csv}" }
-                ]
-              }
+              { "type": "text", "text": "@dev.hint", "style": "muted" }
             ]
           },
           {

@@ -5,7 +5,7 @@ Scanned alle 5 Minuten das lokale Netzwerk nach neuen Geräten (`arp-scan`),
 führt alle 6 Stunden Detail-Scans (`nmap -O -sV`) durch, synchronisiert
 stündlich OPNsense-Dnsmasq-Daten (konfigurierbar) und alle 15 Minuten die lokale
 arpwatch-Datei. Alles wird in SQLite gespeichert und in einer Web-UI mit
-Suche/Filter/Export sowie Konfiguration dargestellt. Neue, offline oder
+Suche/Filter sowie Konfiguration dargestellt, dazu eine REST-API. Neue, offline oder
 port-veränderte Geräte lösen eine Gotify-Benachrichtigung aus; alle Geräte
 können per MQTT an Home Assistant publiziert werden.
 
@@ -77,7 +77,7 @@ sudo -u netwatcher bash -lc '
 '
 
 export NETWATCHER_DB=/opt/netwatcher/data/netwatcher.db
-export NETWATCHER_SECRET="$(openssl rand -hex 32)"  # min. 32 Zeichen, Pflicht
+export NETWATCHER_SECRET="$(openssl rand -hex 32)"  # seit dem uikit-Login ungenutzt, wird noch in die Units eingesetzt
 install -d -m 750 -o netwatcher -g netwatcher /opt/netwatcher/data
 
 sudo -u netwatcher bash -lc "
@@ -147,6 +147,7 @@ systemctl daemon-reload
 mkdir -p /opt/netwatcher/data
 chown -R netwatcher:netwatcher /opt/netwatcher/data
 systemctl enable --now netwatcher-web.service
+systemctl enable --now netwatcher-ui.service
 systemctl enable --now netwatcher-scan.timer
 systemctl enable --now netwatcher-detail.timer
 systemctl enable --now netwatcher-opnsense.timer
@@ -160,14 +161,14 @@ Timer nutzen `RandomizedDelaySec` gegen Boot-Kollisionen.
 
 ## Bedienung
 
-- **Web-UI**: `http://<lxc-ip>:5000/`
-- Login mit angelegtem Benutzer (Session 12 Std, `HttpOnly`/`SameSite=Lax`)
-- Sprache: Auto-Erkennung aus Browser (`Accept-Language`), Wechsel über Navbar DE/EN, gespeichert in Cookie und `language`-Config (gilt auch für Gotify/MQTT-Meldungen)
-- Geräte: Suche (inkl. CIDR wie `10.0.0.0/24`)/Filtern/Sortieren, Spalten ein-/ausblenden, inline bearbeiten (Name/Status/Notizen/Tags)
-- Dashboard-Karten als Single-Select-Filter (Alle / Bekannt / Unbekannt / Offline / Neu 24h / Doppelte IPs); Offline nutzt `offline_threshold_hours`
+- **Web-UI**: `https://<lxc-ip>:5001/` (uikit, siehe unten). Selbstsigniertes Zertifikat einmal im Browser bestätigen.
+- Login mit Benutzer aus `add-user` oder *Konfiguration*; „Abmelden“ in der Werkzeugleiste
+- Sprache: Wechsel DE/EN in der Oberfläche, gespeichert in der `language`-Config (gilt auch für Gotify/MQTT-Meldungen)
+- Geräte: Suche (inkl. CIDR wie `10.0.0.0/24`)/Filtern/Sortieren, Spalten ein-/ausblenden, ein Gerät in der Detailansicht bearbeiten (Name/bekannt/Notizen/Tags)
+- Statistik-Kacheln als Single-Select-Filter (Alle / Bekannt / Unbekannt / Offline / Neu 24h / Doppelte IPs); Offline nutzt `offline_threshold_hours`
 - Tags: freie Gruppierung (`iot`, `gast`, `infra`, …) mit Filter-Dropdown
 - Gerätedetail: Timeline-Chart (letzte 50 Events), OS/Dienste/HTTP/TLS/UPnP/SMB, OPNsense- + externe Daten, Verlauf
-- Export: CSV/JSON über Buttons in der Geräte-Liste
+- Export: vorerst nicht in der Oberfläche (uikit kann noch keinen Download, `FRAMEWORK-GAPS.md` G7); JSON über die REST-API
 - Konfiguration: IP-Bereiche (Komma-getrennt für VLANs), Interface, Scan-Intervall, Detail-Scan-Intervall, Offline-Schwelle, Port-Change-Alerts, Gotify, OPNsense (URL/Key/Secret + Intervall in Stunden), MQTT, REST-API-Token, Verlaufs-Retention (Tage), Datumsformat (auto aus Sprache), Zeitzone
 - Secrets (API/Token/Passwort-Felder) sind maskiert: leer = bisherigen Wert behalten
 - Buttons „Jetzt scannen" / „Detail-Scan" triggern manuelle Scans (POST)
@@ -176,22 +177,31 @@ Timer nutzen `RandomizedDelaySec` gegen Boot-Kollisionen.
 - arpwatch: lokale Datei (Default `/var/lib/arpwatch/arp.dat`, pro Interface z.B. `eth0.dat` möglich), Abgleich per MAC
 - Externe Integrationen: LibreNMS REST-API und Greenbone-Report-URL; alle optional und über die Konfiguration synchronisierbar
 - LibreNMS und Greenbone sind standardmäßig ausgeblendet. Aktivierung erfolgt serverseitig mit `NETWATCHER_REMOTE_INTEGRATIONS=1` beim Installer beziehungsweise beim systemd-Update.
-- Herstellerseite mit Anzahl der Geräte, Suche, Sortierung und direktem Herstellerfilter in der Geräteliste
-- Health: unauthentifiziertes `GET /healthz` → `{"status":"ok","db":"ok","version":...}` für Monitoring/systemd-Probes
+- Herstelleransicht mit Anzahl der Geräte, Suche, Sortierung; Doppelklick filtert die Geräteliste
+- Health: unauthentifiziertes `GET http://<lxc-ip>:5000/healthz` → `{"status":"ok","db":"ok","version":...}` für Monitoring/systemd-Probes
 
-## Neue Oberfläche (uikit, Pilot)
+## Web-Oberfläche (uikit)
 
-Zweite Oberfläche auf Basis von [uikit](https://github.com/bkemmler/uikit) als eigener Prozess
+Oberfläche auf Basis von [uikit](https://github.com/bkemmler/uikit) als eigener Prozess
 (`python -m netwatcher ui`, Dienst `netwatcher-ui.service`, Port `ui_bind_port` = 5001). Voraussetzung:
 uikit nach `.uikit` klonen (getestet mit Commit `d5ebb26`, nicht committen, nichts darin ändern).
-Zugang nur nach Flask-Login über den Navbar-Link „Neue Oberfläche“ (`/ui`, leitet mit Zugriffstoken
-weiter). Details, Konfigurationsschlüssel und Prüfbefehl: Abschnitt „New UI“ in `README.md`.
+Login über uikit, Benutzer in `ui-users.json` neben der DB (0600); ohne diese Datei startet die UI
+nicht. HTTPS, wenn `ui.crt`/`ui.key` neben der DB liegen (`install.sh` erzeugt ein selbstsigniertes
+Paar). Alte Flask-Logins (bcrypt) werden nicht übernommen, neu anlegen:
+
+```sh
+sudo -u netwatcher NETWATCHER_DB=/opt/netwatcher/data/netwatcher.db \
+  /opt/netwatcher/app/.venv/bin/python -m netwatcher add-user <name>
+```
+
+Flask (Port 5000) liefert nur noch REST-API und `/healthz`, die alten Seiten sind entfernt.
+Details, Konfigurationsschlüssel und Prüfbefehl: Abschnitt „Web UI“ in `README.md`.
 
 ## CLI-Kommandos
 
 ```sh
 python -m netwatcher init-db              # DB initialisieren
-python -m netwatcher add-user <name>      # Web-UI User anlegen (Abfrage, min. 12 Zeichen)
+python -m netwatcher add-user <name>      # Web-UI-Benutzer in ui-users.json anlegen (Abfrage, min. 12 Zeichen)
 python -m netwatcher add-user <name> --password-file /tmp/pw  # nicht-interaktiv (0600-Datei)
 python -m netwatcher scan                 # arp-Scan jetzt (wie timer)
 python -m netwatcher detail-scan          # nmap-Detail für alle Geräte
@@ -204,7 +214,8 @@ python -m netwatcher profile-scan --profile detail  # OS und Dienste
 python -m netwatcher profile-scan --profile full    # alle TCP-Ports
 python -m netwatcher integrations-sync              # arpwatch, LibreNMS, Greenbone
 python -m netwatcher mqtt-sync                      # alle Geräte an MQTT publizieren
-python -m netwatcher serve                          # Flask dev-server (nur Test)
+python -m netwatcher serve                          # Flask dev-server, REST-API + /healthz (nur Test)
+python -m netwatcher ui [--host H] [--port P]       # Web-Oberfläche (braucht .uikit und einen Benutzer)
 ```
 
 ## Tests
@@ -223,7 +234,7 @@ Siehe `netwatcher/db.py` (`SCHEMA_VERSION = 8`, SQLite WAL-Modus). Die Tabellen:
 - `devices`: alle jemals gefundenen Geräte (eindeutig über MAC)
 - `scan_history`: jeder Scan-Eintrag pro Gerät + Typ (`arp`/`detail`/`offline`/`profile:*`)
 - `config`: Key/Value-Konfig (in Web-UI editierbar, inkl. `language`, `opnsense_interval_hours`, `history_retention_days`)
-- `users`: Web-UI-Logins (bcrypt-Hashes)
+- `users`: seit dem uikit-Login ungenutzt (Logins in `ui-users.json`); bleibt, damit alte Datenbanken keine Migration brauchen
 - `tags` / `device_tags`: Geräte-Gruppierung (n:m)
 
 ## Gotify
@@ -262,7 +273,7 @@ Endpoints: `GET /api/v1/devices`, `GET /api/v1/devices/<id>`,
 
 ## Sicherheitshinweise
 
-- `NETWATCHER_SECRET` (min. 32 Zeichen) ist Pflicht; ohne startet die App nicht
+- Web-UI: Login Pflicht (uikit-Sessions mit Leerlauf-Timeout), HTTPS über `ui.crt`/`ui.key`; Flask liefert keine Seiten und sendet `Content-Security-Policy: default-src 'none'`
 - Passwörter: min. 12 Zeichen; `--password`-Flag ist unsicher (sichtbar in `ps`), `--password-file` nutzen
-- Zustandsändernde UI-Aktionen (Scan/Logout) sind POST-only; Sessions werden bei jedem Request erneuert
+- `ui-users.json` und `ui.key` haben Rechte 0600, Besitzer `netwatcher`
 - DB-Datei und `/etc/default/netwatcher` auf `640`/`750` lassen (nur `netwatcher`-Gruppe); Secrets liegen plaintext in SQLite — Backups verschlüsseln

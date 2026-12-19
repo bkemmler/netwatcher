@@ -4,7 +4,7 @@
   "dev": {
     "search": "", "vendor": "", "tag": "", "filter": "", "selected": null, "sort": null, "profile": "detail",
     "stats": { "all": 0, "known": 0, "unknown": 0, "offline": 0, "new": 0, "duplicate": 0 },
-    "stale_hours": 24, "vendors": [], "tag_options": [], "export_csv": "", "export_json": "",
+    "stale_hours": 24, "vendors": [], "tag_options": [],
     "cols": { "ipv6": false, "mac": true, "hostname": true, "vendor": true, "name": true, "status": true,
               "tags": true, "notes": false, "first_seen": true, "last_seen": true }
   },

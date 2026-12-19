@@ -1,5 +1,5 @@
 [Unit]
-Description=Netwatcher uikit UI (token-protected, opened via Flask /ui)
+Description=Netwatcher web UI (uikit, login with ui-users.json, TLS with ui.crt/ui.key)
 After=network-online.target
 Wants=network-online.target
 

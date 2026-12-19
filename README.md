@@ -4,8 +4,8 @@ Network device scanner for Proxmox LXC (Debian 13 / Trixie).
 Scans the local network every 5 minutes for new devices (`arp-scan`),
 runs detailed scans (`nmap -O -sV`) every 6 hours, syncs OPNsense Dnsmasq data
 every hour (configurable) and the local arpwatch file every 15 minutes.
-Everything is stored in SQLite and presented in a web UI with search, filter,
-export and configuration. New, offline or port-changed devices trigger a
+Everything is stored in SQLite and presented in a web UI with search, filter
+and configuration, plus a REST API. New, offline or port-changed devices trigger a
 Gotify notification; all devices can be published to MQTT for Home Assistant.
 
 Language: English (German version: [README.de.md](README.de.md)) — UI supports DE/EN with browser auto-detection and cookie persistence (switch via navbar).
@@ -76,7 +76,7 @@ sudo -u netwatcher bash -lc '
 '
 
 export NETWATCHER_DB=/opt/netwatcher/data/netwatcher.db
-export NETWATCHER_SECRET="$(openssl rand -hex 32)"  # min. 32 chars, required
+export NETWATCHER_SECRET="$(openssl rand -hex 32)"  # unused since the uikit login, still filled into the units
 install -d -m 750 -o netwatcher -g netwatcher /opt/netwatcher/data
 
 sudo -u netwatcher bash -lc "
@@ -85,10 +85,16 @@ sudo -u netwatcher bash -lc "
   export NETWATCHER_DB=$NETWATCHER_DB
   cd /opt/netwatcher/app
   .venv/bin/python -m netwatcher init-db
-  .venv/bin/python -m netwatcher add-user admin  # prompts for password (min. 12)
+  .venv/bin/python -m netwatcher add-user admin  # prompts for password (min. 12), writes ui-users.json
 "
 chmod 640 /opt/netwatcher/data/netwatcher.db
 chown netwatcher:netwatcher /opt/netwatcher/data/netwatcher.db
+
+# TLS for the web UI (install.sh does this; any own certificate works too)
+openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=$(hostname -f)" \
+  -keyout /opt/netwatcher/data/ui.key -out /opt/netwatcher/data/ui.crt
+chown netwatcher:netwatcher /opt/netwatcher/data/ui.key /opt/netwatcher/data/ui.crt
+chmod 600 /opt/netwatcher/data/ui.key
 ```
 
 Non-interactive user creation without password in the process list:
@@ -146,6 +152,7 @@ systemctl daemon-reload
 mkdir -p /opt/netwatcher/data
 chown -R netwatcher:netwatcher /opt/netwatcher/data
 systemctl enable --now netwatcher-web.service
+systemctl enable --now netwatcher-ui.service
 systemctl enable --now netwatcher-scan.timer
 systemctl enable --now netwatcher-detail.timer
 systemctl enable --now netwatcher-opnsense.timer
@@ -159,14 +166,14 @@ opnsense/arpwatch/cleanup run as the `netwatcher` user. Timers use
 
 ## Usage
 
-- **Web UI**: `http://<lxc-ip>:5000/`
-- Login with the created user (session 12 h, `HttpOnly`/`SameSite=Lax`)
-- Language: auto-detected from browser (`Accept-Language`), switch via navbar DE/EN, stored in cookie and `language` config (also used for Gotify/MQTT notifications)
-- Devices: search (incl. CIDR like `10.0.0.0/24`)/filter/sort, show/hide columns, inline editing (name/status/notes/tags)
-- Dashboard cards act as single-select filters (All / Known / Unknown / Offline / New 24h / Duplicate IPs); Offline uses the configured `offline_threshold_hours`
+- **Web UI**: `https://<lxc-ip>:5001/` (uikit, see below). Accept the self-signed certificate once in the browser.
+- Login with a user created by `add-user` or in *Configuration*; "Log out" in the toolbar
+- Language: DE/EN switch in the UI, stored in the `language` config (also used for Gotify/MQTT notifications)
+- Devices: search (incl. CIDR like `10.0.0.0/24`)/filter/sort, show/hide columns, edit one device in the detail view (name/known/notes/tags)
+- Stat tiles act as single-select filters (All / Known / Unknown / Offline / New 24h / Duplicate IPs); Offline uses the configured `offline_threshold_hours`
 - Tags: free grouping (`iot`, `guest`, `infra`, …) with filter dropdown
 - Device detail: timeline chart (last 50 events), OS/services/HTTP/TLS/UPnP/SMB, OPNsense + external data, history
-- Export: CSV/JSON via buttons in device list
+- Export: not in the UI for now (uikit has no file download yet, see `FRAMEWORK-GAPS.md` G7); JSON via the REST API
 - Configuration: IP ranges (comma-separated for VLANs), interface, scan interval, detail scan interval, offline threshold, port-change alerts, Gotify, OPNsense (URL/key/secret + interval in hours), MQTT, REST API token, history retention (days), date format (auto from language), timezone
 - Secrets (API/token/password fields) are masked in the UI: empty = keep existing value
 - "Scan now" / "Detail scan" buttons trigger manual scans (POST)
@@ -175,15 +182,16 @@ opnsense/arpwatch/cleanup run as the `netwatcher` user. Timers use
 - arpwatch: local file (default `/var/lib/arpwatch/arp.dat`, per-interface e.g. `eth0.dat` possible) merged by MAC
 - External integrations: LibreNMS REST API and Greenbone report URL; all optional and syncable via configuration
 - LibreNMS and Greenbone are hidden by default. Enable server-side with `NETWATCHER_REMOTE_INTEGRATIONS=1` during install or systemd update.
-- Manufacturers page with device counts, search, sorting and direct manufacturer filter in device list
-- Health: unauthenticated `GET /healthz` → `{"status":"ok","db":"ok","version":...}` for monitoring/systemd probes
+- Manufacturers view with device counts, search, sorting; double-click filters the device list
+- Health: unauthenticated `GET http://<lxc-ip>:5000/healthz` → `{"status":"ok","db":"ok","version":...}` for monitoring/systemd probes
 
-## New UI (uikit, pilot)
+## Web UI (uikit)
 
-A second front end built on [uikit](https://github.com/bkemmler/uikit) runs as its own process
-next to Flask. It covers devices, manufacturers, device detail and configuration (incl. creating
-login users). The old Flask pages stay until the new UI is accepted; Flask stays for login, `/ui`,
-REST API, `/healthz` and export.
+The web UI is built on [uikit](https://github.com/bkemmler/uikit) and runs as its own process
+(`netwatcher-ui.service`, port 5001). It covers devices, manufacturers, device detail and
+configuration (incl. creating login users). Flask (`netwatcher-web.service`, port 5000) only serves
+the REST API and `/healthz`; the old Flask pages are removed. Flask goes away once uikit can serve
+downloads and own HTTP routes (`FRAMEWORK-GAPS.md` G7, G14).
 
 **Prerequisite:** clone uikit into `.uikit` in the project folder (not committed, listed in
 `.gitignore`; do not modify it). Tested with commit `d5ebb26`:
@@ -204,16 +212,26 @@ NETWATCHER_DB=/opt/netwatcher/data/netwatcher.db .venv/bin/python -m netwatcher 
 On the server `install.sh` (also `--update`) installs and starts `netwatcher-ui.service`
 (user `netwatcher`, same placeholders as the other units).
 
-**Access:** open the Flask UI, log in, click "New UI" (route `/ui`). `/ui` reads the access token
-from `ui.token` next to the DB (mode 0600, new token on every start) and redirects to
-`http://<host>:<ui_bind_port>/#token=…`. Without the token the uikit page refuses the connection.
-Restarting `netwatcher-ui` revokes all open sessions. No TLS: token and data are readable on the LAN.
+**Login:** users live in `ui-users.json` next to the DB (mode 0600, scrypt hashes, written by
+uikit). Names are lower case (`a-z 0-9 . _ @ -`), passwords min. 12 characters. Create the first
+user as the service user, later ones also in *Configuration*; new users can log in without a restart:
+
+```sh
+sudo -u netwatcher NETWATCHER_DB=/opt/netwatcher/data/netwatcher.db \
+  /opt/netwatcher/app/.venv/bin/python -m netwatcher add-user <name>
+```
+
+Without `ui-users.json` the UI refuses to start. Logins from the old Flask UI (bcrypt, table
+`users`) are not migrated; create them again.
+
+**TLS:** if `ui.crt` and `ui.key` exist next to the DB, the UI serves HTTPS (session cookie
+`Secure`). `install.sh` creates a self-signed pair (10 years); replace both files with your own
+certificate if you like and restart `netwatcher-ui`. Without the pair the UI falls back to HTTP.
 
 | Config key | Default | Meaning |
 |---|---|---|
 | `ui_bind_host` | `0.0.0.0` | Bind address of the uikit process |
 | `ui_bind_port` | `5001` | Port of the uikit process |
-| `web_public_url` | empty | Flask address, set automatically on each `/ui` visit; used for the CSV/JSON export links |
 
 Files: template `netwatcher/ui/netwatcher.ui.json`, texts `netwatcher/ui/i18n/{de,en}.json`,
 initial state `netwatcher/ui/state.json`, logic `netwatcher/ui/app.py`. Missing framework
@@ -227,7 +245,7 @@ python3 .uikit/tools/uikit_check.py netwatcher/ui/netwatcher.ui.json --state net
 
 ```sh
 python -m netwatcher init-db              # initialize DB
-python -m netwatcher add-user <name>      # create web UI user (prompts, min. 12 chars)
+python -m netwatcher add-user <name>      # create web UI user in ui-users.json (prompts, min. 12 chars)
 python -m netwatcher add-user <name> --password-file /tmp/pw  # non-interactive (0600 file)
 python -m netwatcher scan                 # run arp scan now (like timer)
 python -m netwatcher detail-scan          # nmap detail for all devices
@@ -240,8 +258,8 @@ python -m netwatcher profile-scan --profile detail  # OS and services
 python -m netwatcher profile-scan --profile full    # all TCP ports
 python -m netwatcher integrations-sync              # arpwatch, LibreNMS, Greenbone
 python -m netwatcher mqtt-sync                      # publish all devices to MQTT
-python -m netwatcher serve                          # Flask dev server (test only)
-python -m netwatcher ui [--host H] [--port P]       # new uikit UI (needs .uikit, see above)
+python -m netwatcher serve                          # Flask dev server, REST API + /healthz (test only)
+python -m netwatcher ui [--host H] [--port P]       # web UI (needs .uikit and a user, see above)
 ```
 
 ## Tests
@@ -260,7 +278,7 @@ See `netwatcher/db.py` (`SCHEMA_VERSION = 8`, SQLite WAL mode). Tables:
 - `devices`: all ever found devices (unique by MAC)
 - `scan_history`: each scan per device + type (`arp`/`detail`/`offline`/`profile:*`)
 - `config`: key/value config (editable in web UI, includes `language`, `opnsense_interval_hours`, `history_retention_days`)
-- `users`: web UI logins (bcrypt hashes)
+- `users`: unused since the uikit login (logins are in `ui-users.json`); kept so old databases need no migration
 - `tags` / `device_tags`: device grouping (many-to-many)
 
 ## Gotify
@@ -300,7 +318,7 @@ Endpoints: `GET /api/v1/devices`, `GET /api/v1/devices/<id>`,
 
 ## Security notes
 
-- `NETWATCHER_SECRET` (min. 32 chars) is required; the app fails closed without it
+- Web UI: login required (uikit sessions, idle timeout), HTTPS with `ui.crt`/`ui.key`; Flask serves no pages and sends `Content-Security-Policy: default-src 'none'`
 - Passwords: min. 12 characters; `--password` CLI flag is insecure (visible in `ps`), use `--password-file`
-- State-changing UI actions (scan/logout) are POST-only; sessions refresh on each request
+- `ui-users.json` and `ui.key` are mode 0600, owned by `netwatcher`
 - DB file and `/etc/default/netwatcher` should stay `640`/`750` (`netwatcher` group only); secrets are stored plaintext in SQLite — encrypt backups

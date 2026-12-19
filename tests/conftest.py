@@ -1,7 +1,6 @@
 """Shared pytest fixtures."""
 from __future__ import annotations
 
-import bcrypt
 import pytest
 
 from netwatcher import db
@@ -17,16 +16,14 @@ def tmp_db(tmp_path, monkeypatch):
 
 
 @pytest.fixture()
-def app(tmp_db):
+def app(tmp_db, monkeypatch):
+    monkeypatch.setattr("netwatcher.web.app.DB_PATH", tmp_db)
     app = create_app()
     app.config["TESTING"] = True
-    pw = bcrypt.hashpw(b"testpw", bcrypt.gensalt()).decode()
-    db.add_user("admin", pw, tmp_db)
     return app
 
 
 @pytest.fixture()
 def client(app):
     with app.test_client() as c:
-        c.post("/login", data={"username": "admin", "password": "testpw"})
         yield c

@@ -197,6 +197,7 @@ TRANSLATIONS = {
         "Passwort zu kurz (min. 6 Zeichen)": "Password too short (min. 6 characters)",
         "Passwort zu kurz (min. 12 Zeichen)": "Password too short (min. 12 characters)",
         "Benutzer existiert bereits": "User already exists",
+        "Ungültiger Benutzername (a-z, 0-9, . _ @ -)": "Invalid user name (a-z, 0-9, . _ @ -)",
         "Benutzer angelegt": "User created",
         "Scan im Hintergrund gestartet — in ~1 Minute aktualisieren": "Scan started in background — refresh in ~1 minute",
         "Scan-Start fehlgeschlagen:": "Failed to start scan:",

@@ -43,7 +43,6 @@ DEFAULT_CONFIG = {
     "web_bind_port": "5000",
     "ui_bind_host": "0.0.0.0",
     "ui_bind_port": "5001",
-    "web_public_url": "",
     "oui_refresh_days": "30",
     "date_format": "de",
     "timezone": "Europe/Berlin",
@@ -115,6 +114,7 @@ CREATE TABLE IF NOT EXISTS config (
     value TEXT
 );
 
+-- unused since the uikit login (ui-users.json); kept so old databases need no migration
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY,
     username TEXT UNIQUE NOT NULL,
@@ -322,25 +322,6 @@ def set_config(key: str, value: str, db_path: str | None = None) -> None:
             "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             (key, value),
         )
-
-
-# --- users ---
-
-
-def add_user(username: str, pw_hash: str, db_path: str | None = None) -> None:
-    with connect(db_path) as conn:
-        conn.execute(
-            "INSERT INTO users(username, pw_hash) VALUES(?, ?)",
-            (username, pw_hash),
-        )
-
-
-def get_user(username: str, db_path: str | None = None) -> dict[str, Any] | None:
-    with connect(db_path) as conn:
-        row = conn.execute(
-            "SELECT * FROM users WHERE username = ?", (username,)
-        ).fetchone()
-    return dict(row) if row else None
 
 
 # --- devices ---

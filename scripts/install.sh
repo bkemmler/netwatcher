@@ -65,6 +65,30 @@ require_root() {
   [[ "$(id -u)" -eq 0 ]] || fatal "Bitte als root ausführen (sudo bash scripts/install.sh)."
 }
 
+# Selbstsigniertes TLS-Zertifikat für die Web-UI (uikit, Port 5001), falls noch keins da ist.
+# Ein eigenes Zertifikat einfach als ui.crt/ui.key neben die DB legen.
+ui_cert() {
+  local crt="$NETWATCHER_DB_DIR/ui.crt" key="$NETWATCHER_DB_DIR/ui.key"
+  [[ -f "$crt" && -f "$key" ]] && return 0
+  local host fqdn ip
+  host="$(hostname)"; fqdn="$(hostname -f 2>/dev/null || echo "$host")"
+  ip="$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1)"
+  log "Erzeuge selbstsigniertes TLS-Zertifikat für die Web-UI ($fqdn) …"
+  openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=$fqdn" \
+    -addext "subjectAltName=DNS:$fqdn,DNS:$host${ip:+,IP:$ip}" \
+    -keyout "$key" -out "$crt" 2>/dev/null || { warn "TLS-Zertifikat konnte nicht erzeugt werden – UI läuft ohne TLS."; return 0; }
+  chown "$NETWATCHER_USER":"$NETWATCHER_USER" "$crt" "$key"
+  chmod 600 "$key"
+  chmod 644 "$crt"
+}
+
+# Hinweis, solange die UI noch keinen Benutzer hat (alte bcrypt-Logins lassen sich nicht übernehmen).
+ui_users_hint() {
+  [[ -f "$NETWATCHER_DB_DIR/ui-users.json" ]] && return 0
+  warn "Noch kein UI-Benutzer. Anlegen mit:"
+  warn "  sudo -u $NETWATCHER_USER NETWATCHER_DB=$NETWATCHER_DB $NETWATCHER_REPO/.venv/bin/python -m netwatcher add-user NAME"
+}
+
 uninstall() {
   log "Stoppe systemd-Units …"
   systemctl disable --now netwatcher-web.service        2>/dev/null || true
@@ -140,6 +164,8 @@ if [[ "${1:-}" == "--update" ]]; then
   # Cache-Verzeichnis
   mkdir -p "$NETWATCHER_DB_DIR/cache"
   chown -R "$NETWATCHER_USER":"$NETWATCHER_USER" "$NETWATCHER_DB_DIR"
+  rm -f "$NETWATCHER_DB_DIR/ui.token"  # Token-Datei des früheren /ui-Übergangs
+  ui_cert
   # Units generieren
   for f in "$REPO_ROOT"/scripts/netwatcher-*.service; do
     out="$TMP_DIR/$(basename "$f")"
@@ -162,7 +188,8 @@ if [[ "${1:-}" == "--update" ]]; then
   bash "$REPO_ROOT/scripts/restart-web.sh"
   systemctl enable netwatcher-ui.service
   systemctl restart netwatcher-ui.service || warn "netwatcher-ui.service startete nicht (journalctl -u netwatcher-ui)."
-  log "Update abgeschlossen. Web-Unit sollte jetzt gthread verwenden."
+  ui_users_hint
+  log "Update abgeschlossen. Web-UI: https://<host>:5001/ – Flask (Port $WEB_PORT) liefert nur noch API und /healthz."
   exit 0
 fi
 
@@ -265,17 +292,11 @@ sudo -u "$NETWATCHER_USER" bash -lc "
 chmod 640 "$NETWATCHER_DB" 2>/dev/null || true
 chown "$NETWATCHER_USER":"$NETWATCHER_USER" "$NETWATCHER_DB" 2>/dev/null || true
 
-# Admin-User interaktiv anlegen (nur falls noch keiner existiert)
+# Admin-User der Web-UI interaktiv anlegen (nur falls noch keiner existiert)
 read -rp "Admin-Benutzername [admin]: " ADMIN_USER
 ADMIN_USER="${ADMIN_USER:-admin}"
-# Passwort via python prüfen, ob user schon existiert (ADMIN_USER via Env, kein Inline-Expand)
-EXISTING=$(sudo -u "$NETWATCHER_USER" env "ADMIN_USER=$ADMIN_USER" bash -lc "
-  export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-  set -a; source $DEFAULTS_FILE; set +a
-  cd '$NETWATCHER_REPO'
-  .venv/bin/python -c 'from netwatcher import db; import os; u=db.get_user(os.environ.get(\"ADMIN_USER\",\"\")); print(\"1\" if u else \"0\")'
-" 2>/dev/null || echo "0")
-if [[ "$EXISTING" == "1" ]]; then
+ADMIN_USER="${ADMIN_USER,,}"  # uikit-Namen sind kleingeschrieben
+if grep -qF "\"$ADMIN_USER\":" "$NETWATCHER_DB_DIR/ui-users.json" 2>/dev/null; then
   warn "Benutzer '$ADMIN_USER' existiert bereits – kein neues Passwort erforderlich."
 else
   while true; do
@@ -301,6 +322,7 @@ else
   "
   rm -f "$PW_FILE"
 fi
+ui_cert
 
 # 7) sudoers-Eintrag, damit der System-User arp-scan/nmap als root ausführen darf.
 #   arp-scan wie auch nmap -O brauchen capabilities; das ist im LXC die einfachste
@@ -389,11 +411,12 @@ sudo -u "$NETWATCHER_USER" bash -lc "
 IP=$(ip -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | head -n1)
 : "${IP:=<lxc-ip>}"
 printf "\n${C_GREEN}========================================\n Netwatcher installiert\n========================================${C_OFF}\n\n"
-printf "  Web-UI:        http://%s:%s/\n" "$IP" "$WEB_PORT"
+printf "  Web-UI:        https://%s:5001/ (selbstsigniertes Zertifikat)\n" "$IP"
+printf "  REST-API:      http://%s:%s/api/v1/ und /healthz\n" "$IP" "$WEB_PORT"
 printf "  DB:            %s\n" "$NETWATCHER_DB"
 printf "  Benutzer:      %s\n" "$ADMIN_USER"
 printf "  Repo:          %s\n" "$NETWATCHER_REPO"
-printf "  Daemon:        systemctl status netwatcher-web.service\n"
+printf "  Daemon:        systemctl status netwatcher-ui.service netwatcher-web.service\n"
 printf "  Timer:         systemctl list-timers 'netwatcher-*'\n\n"
 printf "  Logs:\n    journalctl -u netwatcher-web.service -f\n    journalctl -u netwatcher-scan.service -f\n\n"
 printf "  Nächste Schritte:\n    - In der Web-UI unter Konfiguration den IP-Bereich + Gotify eintragen\n"

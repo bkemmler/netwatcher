@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import sqlite3
 
-import bcrypt
 import pytest
 
 from netwatcher import db
@@ -130,15 +129,6 @@ def test_update_device_detail_new_fields(tmp_db):
     assert dev2["http_info"] == '{"title":"Hi"}'
     assert dev2["tls_info"] == '{"subject":"CN=hi"}'
     assert "smb" in dev2["network_info"]
-
-
-def test_add_and_get_user(tmp_db):
-    pw = bcrypt.hashpw(b"secret", bcrypt.gensalt()).decode()
-    db.add_user("admin", pw, tmp_db)
-    user = db.get_user("admin", tmp_db)
-    assert user is not None
-    assert bcrypt.checkpw(b"secret", user["pw_hash"].encode())
-    assert db.get_user("nope", tmp_db) is None
 
 
 def test_list_devices_filter_known(tmp_db):

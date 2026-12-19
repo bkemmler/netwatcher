@@ -21,7 +21,8 @@ def _read_password_file(path: str) -> str:
 
 
 def cmd_add_user(args: argparse.Namespace) -> None:
-    import bcrypt
+    from .translations import gettext
+    from .ui.app import add_user, users_path
 
     username = args.username
     password = args.password
@@ -42,15 +43,11 @@ def cmd_add_user(args: argparse.Namespace) -> None:
         if password != getpass.getpass("repeat: "):
             print("Passwords do not match", file=sys.stderr)
             sys.exit(1)
-    if len(password) < 12:
-        print("Password too short (min. 12 characters)", file=sys.stderr)
+    err = add_user(args.db, username, password)
+    if err:
+        print(gettext(err, "en"), file=sys.stderr)
         sys.exit(1)
-    if db.get_user(username, args.db):
-        print(f"User '{username}' already exists", file=sys.stderr)
-        sys.exit(1)
-    pw_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-    db.add_user(username, pw_hash, args.db)
-    print(f"User '{username}' created")
+    print(f"User '{username}' created in {users_path(args.db)}")
 
 
 def cmd_scan(args: argparse.Namespace) -> None:
@@ -138,7 +135,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("init-db", help="Initialize database")
     sp.set_defaults(func=cmd_init_db)
 
-    sp = sub.add_parser("add-user", help="Create web UI user")
+    sp = sub.add_parser("add-user", help="Create UI login user (uikit user file next to the DB)")
     sp.add_argument("username")
     sp.add_argument("--password", default=None, help="INSECURE: visible in ps, use --password-file")
     sp.add_argument("--password-file", default=None, help="Read password from file (0600)")
@@ -171,13 +168,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("mqtt-sync", help="Publish all devices to MQTT (Home Assistant)")
     sp.set_defaults(func=cmd_mqtt_sync)
 
-    sp = sub.add_parser("serve", help="Start Flask dev server")
+    sp = sub.add_parser("serve", help="Start Flask dev server (REST API and /healthz)")
     sp.add_argument("--host", default=None)
     sp.add_argument("--port", default=None)
     sp.add_argument("--debug", action="store_true")
     sp.set_defaults(func=cmd_serve)
 
-    sp = sub.add_parser("ui", help="Start uikit front end (access via Flask /ui)")
+    sp = sub.add_parser("ui", help="Start the web UI (uikit, login with the users of add-user)")
     sp.add_argument("--host", default=None)
     sp.add_argument("--port", default=None)
     sp.set_defaults(func=cmd_ui)

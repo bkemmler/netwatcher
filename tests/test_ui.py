@@ -1,6 +1,7 @@
-"""uikit front end: rows provider, token file, Flask /ui gate, handlers."""
+"""uikit front end: rows provider, login users, handlers."""
 from __future__ import annotations
 
+import json
 import stat
 
 import pytest
@@ -40,33 +41,6 @@ def test_rows_search_and_bad_sort(vendors):
     assert total == 1 and rows[0]["vendor"] == "Gamma"
 
 
-def test_write_token_is_private(tmp_path):
-    path = tmp_path / "ui.token"
-    path.write_text("old")
-    path.chmod(0o644)
-    ui.write_token(path, "secret")
-    assert path.read_text() == "secret"
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
-
-
-def test_ui_gate_requires_login(app):
-    with app.test_client() as c:
-        resp = c.get("/ui")
-        assert resp.status_code == 302 and "/login" in resp.headers["Location"]
-
-
-def test_ui_gate_without_running_ui(client):
-    resp = client.get("/ui")
-    assert resp.status_code == 302
-    assert "#token=" not in resp.headers["Location"]
-
-
-def test_ui_gate_redirects_with_token(client, tmp_db):
-    ui.write_token(ui.token_path(tmp_db), "tok123")
-    resp = client.get("/ui")  # test client host is localhost; a Host header would drop the session cookie
-    assert resp.headers["Location"] == "http://localhost:5001/#token=tok123"
-
-
 def test_device_rows_paging_and_status(vendors):
     # .02 and .03 share an IP -> duplicate; all last_seen 2024 -> offline
     db.upsert_device("aa:bb:cc:dd:ee:03", "10.0.0.2", None, None, "2024-01-01T00:00:00",
@@ -87,13 +61,6 @@ def test_device_rows_filters(vendors):
     assert ui.device_rows(vendors, {"filter": "known"}, 0, 10, None, "de")[0] == 0
     assert ui.device_rows(vendors, {"filter": "bogus"}, 0, 10, None, "de")[0] == 4
     assert ui.device_stats(vendors, {})["offline"] == 4
-
-
-def test_export_links():
-    assert ui.export_links("", {}, None) == {"export_csv": "", "export_json": ""}
-    links = ui.export_links("http://w:5000/", {"vendor": "A B", "filter": "known"}, {"key": "mac", "dir": "asc"})
-    assert links["export_csv"].startswith("http://w:5000/export?format=csv&")
-    assert "vendor=A+B" in links["export_json"] and "sort=mac&dir=asc" in links["export_json"]
 
 
 def test_device_detail(tmp_db):
@@ -119,29 +86,42 @@ def test_config_secrets_never_in_state_and_kept(tmp_db):
     assert db.get_config(tmp_db)["gotify_token"] == "new"
 
 
-def test_add_user_validates(tmp_db):
+needs_uikit = pytest.mark.skipif(not ui.UIKIT.is_dir(), reason=".uikit not cloned")
+
+
+@needs_uikit
+def test_add_user_writes_private_uikit_file(tmp_db):
     assert ui.add_user(tmp_db, "", "x" * 12)
+    assert ui.add_user(tmp_db, "bob smith", "x" * 12) == "Ungültiger Benutzername (a-z, 0-9, . _ @ -)"
     assert ui.add_user(tmp_db, "bob", "short") == "Passwort zu kurz (min. 12 Zeichen)"
-    assert ui.add_user(tmp_db, "bob", "x" * 12) is None
-    assert db.get_user("bob", tmp_db)["pw_hash"].startswith("$2")
-    assert ui.add_user(tmp_db, "bob", "x" * 12) == "Benutzer existiert bereits"
+    assert ui.add_user(tmp_db, "Bob", "x" * 12) is None
+    path = ui.users_path(tmp_db)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    users = json.loads(path.read_text())["users"]
+    assert list(users) == ["bob"] and "x" * 12 not in path.read_text()
+    assert ui.add_user(tmp_db, "bob", "y" * 12) == "Benutzer existiert bereits"
+    assert json.loads(path.read_text())["users"]["bob"] == users["bob"]  # password not overwritten
 
 
-def test_ui_gate_stores_public_url(client, tmp_db):
-    ui.write_token(ui.token_path(tmp_db), "tok123")
-    client.get("/ui")
-    assert db.get_config(tmp_db)["web_public_url"] == "http://localhost"
+def test_tls_files_only_as_pair(tmp_db):
+    assert ui.tls_files(tmp_db) is None
+    base = ui.users_path(tmp_db).parent
+    (base / "ui.crt").write_text("c")
+    assert ui.tls_files(tmp_db) is None
+    (base / "ui.key").write_text("k")
+    assert ui.tls_files(tmp_db) == (str(base / "ui.crt"), str(base / "ui.key"))
 
 
-def test_export_honours_vendor_filter(client, vendors):
-    body = client.get("/export?format=json&vendor=Beta").get_data(as_text=True)
-    assert "ee:02" in body and "ee:01" not in body
+def test_serve_without_users_stops(tmp_db):
+    with pytest.raises(SystemExit, match="add-user"):
+        ui.serve(tmp_db)
 
 
+@needs_uikit
 def test_handlers(vendors):
-    if not ui.UIKIT.is_dir():
-        pytest.skip(".uikit not cloned")
+    assert ui.add_user(vendors, "admin", "a" * 12) is None
     app = ui.build_app(vendors, host="127.0.0.1", port=0)
+    assert app.token is None and app.login is not None
     toasts = []
     app.notify = lambda text, level="info", timeout=None: toasts.append((text, level))
     h = app._handlers
@@ -171,6 +151,10 @@ def test_handlers(vendors):
     app.update({"user.name": "eve", "user.password": "short"})
     h["user.add"]({})
     assert app.get("user.password") == "" and toasts[-1][1] == "error"
+    app.update({"user.name": "eve", "user.password": "e" * 12})
+    h["user.add"]({})
+    assert toasts[-1][1] == "success" and app.get("user.name") == ""
+    assert app.login.login("eve", "e" * 12, "test")[0]  # the running login sees the new user
 
     h["cfg.new_api_token"]({})
     tok = db.get_config(vendors)["api_token"]
