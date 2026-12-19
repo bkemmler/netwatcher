@@ -167,21 +167,12 @@
 {% if chart_data %}
 <div class="card mb-3">
   <div class="card-body">
-    <canvas id="historyChart" height="80"></canvas>
+    <canvas id="historyChart" height="80" data-label-events="{{ t("Scan Events") }}" data-label-offline="{{ t("offline") }}"></canvas>
   </div>
 </div>
+<script type="application/json" id="history-data">{{ chart_data | tojson }}</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-<script>
-const raw = {{ chart_data | tojson }};
-const labels = raw.map(r => r.ts.slice(0,16).replace('T',' '));
-const typeMap = {arp:1, detail:2, offline:0};
-const data = raw.map(r => typeMap[r.type] ?? 1);
-new Chart(document.getElementById('historyChart'), {
-  type: 'line',
-  data: {labels: labels, datasets: [{label: '{{ t("Scan Events") }}', data: data, stepped:true, borderColor:'#0d6efd', backgroundColor:'rgba(13,110,253,0.1)', fill:true, pointRadius:3}]},
-  options: {responsive:true, plugins:{legend:{display:false}}, scales:{y:{min:0, max:2, ticks:{callback:v=>['{{ t("offline") }}','arp','detail'][v]||v}}, x:{ticks:{maxTicksLimit:8, maxRotation:45}}}}
-});
-</script>
+<script src="{{ url_for('static', filename='device_detail.js') }}"></script>
 {% endif %}
 <div class="table-responsive">
   <table class="table table-sm">

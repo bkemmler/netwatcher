@@ -121,7 +121,7 @@
   {% endfor %}
 </ul></nav>
 <label class="visually-hidden" for="page-size">{{ t("Einträge pro Seite") }}</label>
-<select id="page-size" class="form-select form-select-sm" style="width:auto" onchange="changePageSize(this.value)">
+<select id="page-size" class="form-select form-select-sm" style="width:auto">
   {% for size in [20, 50, 100, 200] %}
     <option value="{{ size }}" {% if page_size == size %}selected{% endif %}>{{ size }}</option>
   {% endfor %}
@@ -132,10 +132,10 @@
 
 <div class="mb-2 d-flex justify-content-between align-items-center">
   <div class="d-flex gap-2">
-    <button class="btn btn-outline-primary btn-sm edit-toggle-btn" type="button" onclick="toggleEditMode()">{{ t("Bearbeiten") }}</button>
+    <button class="btn btn-outline-primary btn-sm edit-toggle-btn js-edit-toggle" type="button">{{ t("Bearbeiten") }}</button>
     <div class="d-flex gap-2 edit-controls-row" hidden>
       <button class="btn btn-success btn-sm" type="submit" form="device-form">{{ t("Speichern") }}</button>
-      <button class="btn btn-outline-secondary btn-sm" type="button" onclick="toggleEditMode()">{{ t("Abbrechen") }}</button>
+      <button class="btn btn-outline-secondary btn-sm js-edit-toggle" type="button">{{ t("Abbrechen") }}</button>
     </div>
   </div>
   {{ pagination }}
@@ -220,95 +220,16 @@
 
 <div class="mt-2 d-flex justify-content-between align-items-center">
   <div class="d-flex gap-2">
-    <button class="btn btn-outline-primary btn-sm edit-toggle-btn" type="button" onclick="toggleEditMode()">{{ t("Bearbeiten") }}</button>
+    <button class="btn btn-outline-primary btn-sm edit-toggle-btn js-edit-toggle" type="button">{{ t("Bearbeiten") }}</button>
     <div class="d-flex gap-2 edit-controls-row" hidden>
       <button class="btn btn-success btn-sm" type="submit" form="device-form">{{ t("Speichern") }}</button>
-      <button class="btn btn-outline-secondary btn-sm" type="button" onclick="toggleEditMode()">{{ t("Abbrechen") }}</button>
+      <button class="btn btn-outline-secondary btn-sm js-edit-toggle" type="button">{{ t("Abbrechen") }}</button>
     </div>
   </div>
   {{ pagination }}
 </div>
 
-<script>
-function changePageSize(size) {
-  var url = new URL(window.location.href);
-  url.searchParams.set('page_size', size);
-  url.searchParams.set('page', '1');
-  window.location.href = url.toString();
-}
-
-(function() {
-  var STORAGE_KEY = 'netwatcher-columns';
-  var colState = {};
-  try { colState = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch(e) {}
-
-  function applyVisibility() {
-    var cells = document.querySelectorAll('th[data-col], td[data-col]');
-    for (var i = 0; i < cells.length; i++) {
-      var col = cells[i].getAttribute('data-col');
-      cells[i].classList.toggle('col-hidden', colState[col] === false);
-    }
-    var cbs = document.querySelectorAll('#col-selector input[data-col]');
-    for (var j = 0; j < cbs.length; j++) {
-      cbs[j].checked = colState[cbs[j].getAttribute('data-col')] !== false;
-    }
-  }
-
-  document.getElementById('col-selector').addEventListener('change', function(e) {
-    if (e.target.type === 'checkbox') {
-      colState[e.target.getAttribute('data-col')] = e.target.checked;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(colState));
-      applyVisibility();
-    }
-  });
-
-  if (colState.notes === undefined) {
-    colState.notes = false;
-    colState.last_seen = false;
-    colState.opnsense_ipv6 = false;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(colState));
-  }
-  applyVisibility();
-
-  // Auto-Known: Name-Eingabe prüft automatisch den "bekannt"-Haken
-  var nameInputs = document.querySelectorAll('.name-input');
-  for (var k = 0; k < nameInputs.length; k++) {
-    nameInputs[k].addEventListener('input', function() {
-      if (this.value.trim()) {
-        var row = this.closest('tr');
-        var cb = row.querySelector('.known-cb');
-        if (cb) cb.checked = true;
-      }
-    });
-  }
-
-  // Copy-Hostname: Button kopiert Hostname in das Name-Feld
-  var copyBtns = document.querySelectorAll('.copy-hostname-btn');
-  for (var m = 0; m < copyBtns.length; m++) {
-    copyBtns[m].addEventListener('click', function() {
-      var row = this.closest('tr');
-      var hostTd = row.querySelector('[data-col="hostname"]');
-      var hostname = hostTd ? hostTd.textContent.trim() : '';
-      if (hostname && hostname !== '—') {
-        var ni = row.querySelector('.name-input');
-        if (ni) { ni.value = hostname; ni.dispatchEvent(new Event('input', {bubbles: true})); }
-      }
-    });
-  }
-
-  window.toggleEditMode = function() {
-    var active = document.body.classList.toggle('edit-active');
-    var toggles = document.querySelectorAll('.edit-toggle-btn');
-    for (var t = 0; t < toggles.length; t++) toggles[t].hidden = active;
-    var controls = document.querySelectorAll('.edit-controls-row');
-    for (var c = 0; c < controls.length; c++) controls[c].hidden = !active;
-    var views = document.querySelectorAll('.view-mode');
-    for (var i = 0; i < views.length; i++) views[i].hidden = active;
-    var edits = document.querySelectorAll('.edit-mode');
-    for (var j = 0; j < edits.length; j++) edits[j].hidden = !active;
-  };
-})();
-</script>
+<script src="{{ url_for('static', filename='devices.js') }}"></script>
 
 <style>
 .col-hidden { display: none !important; }
