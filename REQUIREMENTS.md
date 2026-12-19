@@ -27,4 +27,5 @@ abgedeckt; sie werden hier nur als Bezug für die neue Oberfläche geführt.
 - 🔧 R2.12 Lücken des Frameworks stehen in `FRAMEWORK-GAPS.md`, nicht im Projekt nachgebaut.
 - ✅ R2.13 Alte Oberfläche entfernt (Entscheidung des Nutzers 2026-12-19); Flask bleibt nur für API und healthz, bis uikit G7 und G14 schließt.
 - ✅ R2.14 Tests für Handler und Zeilen-Lieferanten (`tests/test_ui.py`); README (Englisch) mit Start, Voraussetzung `.uikit`, genutztem Commit.
+- 🔧 R2.16 Konfiguration nach Themen gegliedert (Scan, Integrationen, Benachrichtigungen, Web & API, Verlauf, Benutzer), großer Abstand je Thema, Speichern oben und unten, Benutzer getrennt mit Hinweis „sofort angelegt“. Rahmen je Thema fehlt im Framework (Gap G15). Browserprüfung offen.
 - 🔧 R2.15 systemd-Unit `scripts/netwatcher-ui.service`, von `install.sh` (auch `--update`) installiert und gestartet. Auf dem Server nicht geprüft.

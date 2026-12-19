@@ -251,7 +251,7 @@
             "children": [
               {
                 "type": "column",
-                "gap": "m",
+                "gap": "l",
                 "children": [
                   {
                     "type": "row",
@@ -261,6 +261,8 @@
                       { "type": "text", "text": "@cfg.secret_hint", "style": "muted" }
                     ]
                   },
+                  { "type": "column", "gap": "s", "children": [
+                  { "type": "text", "text": "@cfg.sec_scan", "style": "heading" },
                   { "type": "text", "text": "@cfg.arp", "style": "subheading" },
                   { "type": "grid", "columns": 3, "gap": "m", "children": [
                     { "type": "input", "id": "cfg_scan_range", "label": "@cfg.scan_range", "value": "{cfg.scan_range}" },
@@ -279,6 +281,21 @@
                     { "type": "checkbox", "label": "@cfg.detail_http_tls_enabled", "value": "{cfg.detail_http_tls_enabled}" },
                     { "type": "checkbox", "label": "@cfg.detail_upnp_enabled", "value": "{cfg.detail_upnp_enabled}" },
                     { "type": "checkbox", "label": "@cfg.detail_smb_enabled", "value": "{cfg.detail_smb_enabled}" }
+                  ] }
+                  ] },
+
+                  { "type": "column", "gap": "s", "children": [
+                  { "type": "text", "text": "@cfg.sec_integrations", "style": "heading" },
+                  { "type": "text", "text": "@cfg.opnsense", "style": "subheading" },
+                  { "type": "grid", "columns": 3, "gap": "m", "children": [
+                    { "type": "checkbox", "label": "@cfg.opnsense_enabled", "value": "{cfg.opnsense_enabled}" },
+                    { "type": "checkbox", "label": "@cfg.verify_tls", "value": "{cfg.opnsense_verify_tls}" },
+                    { "type": "button", "text": "@cfg.sync_now", "on_click": "cfg.opnsense_sync" },
+                    { "type": "input", "id": "cfg_opnsense_url", "label": "@cfg.api_url", "value": "{cfg.opnsense_url}" },
+                    { "type": "input", "id": "cfg_opnsense_timeout", "label": "@cfg.timeout", "value": "{cfg.opnsense_timeout}" },
+                    { "type": "input", "id": "cfg_opnsense_interval_hours", "label": "@cfg.interval_hours", "value": "{cfg.opnsense_interval_hours}" },
+                    { "type": "input", "id": "cfg_opnsense_api_key", "label": "@cfg.api_key", "value": "{cfg.opnsense_api_key}", "kind": "password", "placeholder": "@cfg.keep" },
+                    { "type": "input", "id": "cfg_opnsense_api_secret", "label": "@cfg.api_secret", "value": "{cfg.opnsense_api_secret}", "kind": "password", "placeholder": "@cfg.keep" }
                   ] },
 
                   { "type": "text", "text": "@cfg.external", "style": "subheading" },
@@ -301,20 +318,11 @@
                     { "type": "checkbox", "label": "@cfg.greenbone_enabled", "value": "{cfg.greenbone_enabled}" },
                     { "type": "checkbox", "label": "@cfg.greenbone_verify_tls", "value": "{cfg.greenbone_verify_tls}" },
                     { "type": "button", "text": "@cfg.integrations_sync", "on_click": "cfg.integrations_sync" }
+                  ] }
                   ] },
 
-                  { "type": "text", "text": "@cfg.opnsense", "style": "subheading" },
-                  { "type": "grid", "columns": 3, "gap": "m", "children": [
-                    { "type": "checkbox", "label": "@cfg.opnsense_enabled", "value": "{cfg.opnsense_enabled}" },
-                    { "type": "checkbox", "label": "@cfg.verify_tls", "value": "{cfg.opnsense_verify_tls}" },
-                    { "type": "button", "text": "@cfg.sync_now", "on_click": "cfg.opnsense_sync" },
-                    { "type": "input", "id": "cfg_opnsense_url", "label": "@cfg.api_url", "value": "{cfg.opnsense_url}" },
-                    { "type": "input", "id": "cfg_opnsense_timeout", "label": "@cfg.timeout", "value": "{cfg.opnsense_timeout}" },
-                    { "type": "input", "id": "cfg_opnsense_interval_hours", "label": "@cfg.interval_hours", "value": "{cfg.opnsense_interval_hours}" },
-                    { "type": "input", "id": "cfg_opnsense_api_key", "label": "@cfg.api_key", "value": "{cfg.opnsense_api_key}", "kind": "password", "placeholder": "@cfg.keep" },
-                    { "type": "input", "id": "cfg_opnsense_api_secret", "label": "@cfg.api_secret", "value": "{cfg.opnsense_api_secret}", "kind": "password", "placeholder": "@cfg.keep" }
-                  ] },
-
+                  { "type": "column", "gap": "s", "children": [
+                  { "type": "text", "text": "@cfg.sec_notify", "style": "heading" },
                   { "type": "text", "text": "@cfg.gotify", "style": "subheading" },
                   { "type": "grid", "columns": 3, "gap": "m", "children": [
                     { "type": "input", "id": "cfg_gotify_url", "label": "@cfg.gotify_url", "value": "{cfg.gotify_url}" },
@@ -326,6 +334,25 @@
                     { "type": "button", "text": "@cfg.test_gotify", "on_click": "cfg.test_gotify" }
                   ] },
 
+                  { "type": "text", "text": "@cfg.mqtt", "style": "subheading" },
+                  { "type": "grid", "columns": 3, "gap": "m", "children": [
+                    { "type": "checkbox", "label": "@cfg.mqtt_enabled", "value": "{cfg.mqtt_enabled}" },
+                    { "type": "input", "id": "cfg_mqtt_broker", "label": "@cfg.mqtt_broker", "value": "{cfg.mqtt_broker}" },
+                    { "type": "input", "id": "cfg_mqtt_port", "label": "@cfg.port", "value": "{cfg.mqtt_port}" },
+                    { "type": "input", "id": "cfg_mqtt_client_id", "label": "@cfg.mqtt_client_id", "value": "{cfg.mqtt_client_id}" },
+                    { "type": "input", "id": "cfg_mqtt_username", "label": "@cfg.mqtt_username", "value": "{cfg.mqtt_username}" },
+                    { "type": "input", "id": "cfg_mqtt_password", "label": "@cfg.password", "value": "{cfg.mqtt_password}", "kind": "password", "placeholder": "@cfg.keep" },
+                    { "type": "input", "id": "cfg_mqtt_topic_prefix", "label": "@cfg.mqtt_topic_prefix", "value": "{cfg.mqtt_topic_prefix}" },
+                    { "type": "input", "id": "cfg_mqtt_discovery_prefix", "label": "@cfg.mqtt_discovery_prefix", "value": "{cfg.mqtt_discovery_prefix}", "placeholder": "@cfg.mqtt_discovery_hint" },
+                    { "type": "row", "gap": "s", "children": [
+                      { "type": "button", "text": "@cfg.mqtt_sync", "on_click": "cfg.mqtt_sync" },
+                      { "type": "button", "text": "@cfg.mqtt_test", "on_click": "cfg.mqtt_test" }
+                    ] }
+                  ] }
+                  ] },
+
+                  { "type": "column", "gap": "s", "children": [
+                  { "type": "text", "text": "@cfg.sec_web_api", "style": "heading" },
                   { "type": "text", "text": "@cfg.web", "style": "subheading" },
                   { "type": "grid", "columns": 3, "gap": "m", "children": [
                     { "type": "input", "id": "cfg_web_bind_host", "label": "@cfg.bind_host", "value": "{cfg.web_bind_host}" },
@@ -343,40 +370,30 @@
                     { "type": "input", "id": "cfg_api_token", "label": "@cfg.api_token", "value": "{cfg.api_token}", "kind": "password", "placeholder": "@cfg.keep" },
                     { "type": "button", "text": "@cfg.new_api_token", "on_click": "cfg.new_api_token" },
                     { "type": "text", "text": "@cfg.api_token_set", "style": "muted", "visible": "{cfg.api_token_set}" }
+                  ] }
                   ] },
 
-                  { "type": "text", "text": "@cfg.mqtt", "style": "subheading" },
-                  { "type": "grid", "columns": 3, "gap": "m", "children": [
-                    { "type": "checkbox", "label": "@cfg.mqtt_enabled", "value": "{cfg.mqtt_enabled}" },
-                    { "type": "input", "id": "cfg_mqtt_broker", "label": "@cfg.mqtt_broker", "value": "{cfg.mqtt_broker}" },
-                    { "type": "input", "id": "cfg_mqtt_port", "label": "@cfg.port", "value": "{cfg.mqtt_port}" },
-                    { "type": "input", "id": "cfg_mqtt_client_id", "label": "@cfg.mqtt_client_id", "value": "{cfg.mqtt_client_id}" },
-                    { "type": "input", "id": "cfg_mqtt_username", "label": "@cfg.mqtt_username", "value": "{cfg.mqtt_username}" },
-                    { "type": "input", "id": "cfg_mqtt_password", "label": "@cfg.password", "value": "{cfg.mqtt_password}", "kind": "password", "placeholder": "@cfg.keep" },
-                    { "type": "input", "id": "cfg_mqtt_topic_prefix", "label": "@cfg.mqtt_topic_prefix", "value": "{cfg.mqtt_topic_prefix}" },
-                    { "type": "input", "id": "cfg_mqtt_discovery_prefix", "label": "@cfg.mqtt_discovery_prefix", "value": "{cfg.mqtt_discovery_prefix}", "placeholder": "@cfg.mqtt_discovery_hint" },
-                    { "type": "row", "gap": "s", "children": [
-                      { "type": "button", "text": "@cfg.mqtt_sync", "on_click": "cfg.mqtt_sync" },
-                      { "type": "button", "text": "@cfg.mqtt_test", "on_click": "cfg.mqtt_test" }
-                    ] }
-                  ] },
-
-                  { "type": "text", "text": "@cfg.history", "style": "subheading" },
+                  { "type": "column", "gap": "s", "children": [
+                  { "type": "text", "text": "@cfg.history", "style": "heading" },
                   { "type": "grid", "columns": 3, "gap": "m", "children": [
                     { "type": "input", "id": "cfg_history_retention_days", "label": "@cfg.retention", "value": "{cfg.history_retention_days}" },
                     { "type": "button", "text": "@cfg.cleanup_now", "on_click": "cfg.cleanup_history" },
                     { "type": "text", "text": "@cfg.history_hint", "style": "muted" }
+                  ] }
                   ] },
 
                   { "type": "row", "gap": "s", "children": [
                     { "type": "button", "text": "@btn.save", "variant": "primary", "on_click": "cfg.save" }
                   ] },
 
-                  { "type": "text", "text": "@cfg.users", "style": "subheading" },
+                  { "type": "column", "gap": "s", "children": [
+                  { "type": "text", "text": "@cfg.users", "style": "heading" },
+                  { "type": "text", "text": "@cfg.users_hint", "style": "muted" },
                   { "type": "grid", "columns": 3, "gap": "m", "children": [
                     { "type": "input", "id": "user_name", "label": "@cfg.username", "value": "{user.name}" },
                     { "type": "input", "id": "user_password", "label": "@cfg.password", "value": "{user.password}", "kind": "password", "min_length": 12, "message": "@cfg.password_short" },
                     { "type": "button", "text": "@cfg.user_add", "on_click": "user.add" }
+                  ] }
                   ] }
                 ]
               }
