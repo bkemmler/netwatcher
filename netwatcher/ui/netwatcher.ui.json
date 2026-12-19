@@ -364,21 +364,21 @@
                   ] },
 
                   { "type": "text", "text": "@cfg.api", "style": "subheading" },
-                  { "type": "grid", "columns": 3, "gap": "m", "children": [
-                    { "type": "checkbox", "label": "@cfg.api_enabled", "value": "{cfg.api_enabled}" },
-                    { "type": "input", "id": "cfg_api_token", "label": "@cfg.api_token", "value": "{cfg.api_token}", "kind": "password", "placeholder": "@cfg.keep" },
-                    { "type": "button", "text": "@cfg.new_api_token", "on_click": "cfg.new_api_token" },
-                    { "type": "text", "text": "@cfg.api_token_set", "style": "muted", "visible": "{cfg.api_token_set}" }
-                  ] }
+                  { "type": "checkbox", "label": "@cfg.api_enabled", "value": "{cfg.api_enabled}" },
+                  { "type": "row", "align": "end", "gap": "m", "children": [
+                    { "type": "input", "id": "cfg_api_token", "label": "@cfg.api_token", "value": "{cfg.api_token}", "kind": "password", "placeholder": "@cfg.keep", "grow": 1 },
+                    { "type": "button", "text": "@cfg.new_api_token", "on_click": "cfg.new_api_token" }
+                  ] },
+                  { "type": "text", "text": "@cfg.api_token_set", "style": "muted", "visible": "{cfg.api_token_set}" }
                   ] },
 
                   { "type": "column", "gap": "s", "children": [
                   { "type": "text", "text": "@cfg.history", "style": "heading" },
-                  { "type": "grid", "columns": 3, "gap": "m", "children": [
-                    { "type": "input", "id": "cfg_history_retention_days", "label": "@cfg.retention", "value": "{cfg.history_retention_days}" },
-                    { "type": "button", "text": "@cfg.cleanup_now", "on_click": "cfg.cleanup_history" },
-                    { "type": "text", "text": "@cfg.history_hint", "style": "muted" }
-                  ] }
+                  { "type": "row", "align": "end", "gap": "m", "children": [
+                    { "type": "input", "id": "cfg_history_retention_days", "label": "@cfg.retention", "value": "{cfg.history_retention_days}", "grow": 1 },
+                    { "type": "button", "text": "@cfg.cleanup_now", "on_click": "cfg.cleanup_history" }
+                  ] },
+                  { "type": "text", "text": "@cfg.history_hint", "style": "muted" }
                   ] },
 
                   { "type": "row", "gap": "s", "children": [
@@ -388,9 +388,9 @@
                   { "type": "column", "gap": "s", "children": [
                   { "type": "text", "text": "@cfg.users", "style": "heading" },
                   { "type": "text", "text": "@cfg.users_hint", "style": "muted" },
-                  { "type": "grid", "columns": 3, "gap": "m", "children": [
-                    { "type": "input", "id": "user_name", "label": "@cfg.username", "value": "{user.name}" },
-                    { "type": "input", "id": "user_password", "label": "@cfg.password", "value": "{user.password}", "kind": "password", "min_length": 12, "message": "@cfg.password_short" },
+                  { "type": "row", "align": "end", "gap": "m", "children": [
+                    { "type": "input", "id": "user_name", "label": "@cfg.username", "value": "{user.name}", "grow": 1 },
+                    { "type": "input", "id": "user_password", "label": "@cfg.password", "value": "{user.password}", "kind": "password", "min_length": 12, "message": "@cfg.password_short", "grow": 1 },
                     { "type": "button", "text": "@cfg.user_add", "on_click": "user.add" }
                   ] }
                   ] }
