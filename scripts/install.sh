@@ -68,7 +68,8 @@ require_root() {
 uninstall() {
   log "Stoppe systemd-Units …"
   systemctl disable --now netwatcher-web.service        2>/dev/null || true
-  systemctl disable --now netwatcher-scan.timer         2>/dev/null || true
+  systemctl disable --now netwatcher-ui.service         2>/dev/null || true
+  systemctl disable --now netwatcher-scan.timer        2>/dev/null || true
   systemctl disable --now netwatcher-detail.timer       2>/dev/null || true
   systemctl disable --now netwatcher-history-cleanup.timer 2>/dev/null || true
   systemctl disable --now netwatcher-opnsense.timer     2>/dev/null || true
@@ -144,6 +145,8 @@ if [[ "${1:-}" == "--update" ]]; then
     out="$TMP_DIR/$(basename "$f")"
     fill "$f" "$out"
   done
+  # a transient unit from an earlier `systemd-run --unit=netwatcher-ui` would shadow the file
+  systemctl stop netwatcher-ui.service 2>/dev/null || true
   install -m 0644 "$TMP_DIR"/netwatcher-*.service /etc/systemd/system/
   for f in "$REPO_ROOT"/scripts/netwatcher-*.timer; do
     install -m 0644 "$f" /etc/systemd/system/"$(basename "$f")"
@@ -157,6 +160,8 @@ if [[ "${1:-}" == "--update" ]]; then
   systemctl restart netwatcher-arpwatch.timer
   # Web-Service robust neu starten
   bash "$REPO_ROOT/scripts/restart-web.sh"
+  systemctl enable netwatcher-ui.service
+  systemctl restart netwatcher-ui.service || warn "netwatcher-ui.service startete nicht (journalctl -u netwatcher-ui)."
   log "Update abgeschlossen. Web-Unit sollte jetzt gthread verwenden."
   exit 0
 fi
@@ -368,6 +373,8 @@ systemctl start netwatcher-arpwatch.timer
 # dass wirklich die NEUE Unit (gthread-Worker) aktiv ist.
 log "Starte Web-Service (robuster Restart) …"
 bash "$REPO_ROOT/scripts/restart-web.sh" || warn "Web-Service-Start meldete ein Problem (Details oben)."
+systemctl enable netwatcher-ui.service
+systemctl restart netwatcher-ui.service || warn "netwatcher-ui.service startete nicht (journalctl -u netwatcher-ui)."
 
 # 10) Ersten Scan direkt anstoßen (optional, nicht blockierend)
 log "Triggere ersten Scan …"

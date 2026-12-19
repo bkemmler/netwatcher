@@ -535,6 +535,8 @@ def create_app() -> Flask:
         if ":" in host:
             host = f"[{host}]"
         port = db.get_config(DB_PATH).get("ui_bind_port", "5001")
+        # the uikit process needs this origin for its export links (G7 workaround)
+        db.set_config("web_public_url", request.host_url.rstrip("/"), DB_PATH)
         return redirect(f"http://{host}:{port}/#token={token}")
 
     @app.route("/devices/<int:id>", methods=["GET", "POST"])
@@ -642,6 +644,8 @@ def create_app() -> Flask:
             new_only=new_only,
             duplicate_only=duplicate_only,
             stale_hours=_stale_h,
+            vendor_filter=request.args.get("vendor", "").strip() or None,
+            tag_filter=request.args.get("tag", "").strip() or None,
             sort=sort,
             sort_dir=dirn,
             page=1,

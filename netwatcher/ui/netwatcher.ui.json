@@ -12,12 +12,31 @@
         "type": "menu",
         "items": [
           {
-            "text": "@menu.lang",
+            "text": "@menu.view",
             "items": [
-              { "text": "Deutsch", "on_click": "lang.de" },
-              { "text": "English", "on_click": "lang.en" }
+              { "text": "@menu.light", "on_click": "mode.light" },
+              { "text": "@menu.dark", "on_click": "mode.dark" },
+              { "separator": true },
+              { "text": "@menu.lang", "items": [
+                { "text": "Deutsch", "on_click": "lang.de" },
+                { "text": "English", "on_click": "lang.en" }
+              ] }
             ]
           }
+        ]
+      },
+      {
+        "type": "toolbar",
+        "children": [
+          { "type": "button", "text": "@scan.arp", "variant": "primary", "on_click": "scan.arp" },
+          { "type": "button", "text": "@scan.detail", "on_click": "scan.detail" },
+          { "type": "select", "id": "scan_profile", "value": "{dev.profile}", "options": [
+            { "value": "quick", "label": "@scan.quick" },
+            { "value": "detail", "label": "@scan.profile_detail" },
+            { "value": "full", "label": "@scan.full" }
+          ] },
+          { "type": "button", "text": "@scan.profile", "on_click": "scan.profile" },
+          { "type": "button", "text": "@btn.reload", "on_click": "dev.reload" }
         ]
       },
       {
@@ -26,6 +45,94 @@
         "grow": 1,
         "value": "{ui.tab}",
         "children": [
+          {
+            "type": "tab",
+            "title": "@tab.devices",
+            "children": [
+              {
+                "type": "row",
+                "gap": "m",
+                "children": [
+                  { "type": "stat", "id": "stat_all", "text": "{dev.stats.all}", "label": "@dev.stat_all", "on_click": "dev.stat_all" },
+                  { "type": "stat", "id": "stat_known", "text": "{dev.stats.known}", "label": "@dev.stat_known", "on_click": "dev.stat_known" },
+                  { "type": "stat", "id": "stat_unknown", "text": "{dev.stats.unknown}", "label": "@dev.stat_unknown", "on_click": "dev.stat_unknown" },
+                  { "type": "stat", "id": "stat_offline", "text": "{dev.stats.offline}", "label": "@dev.stat_offline", "on_click": "dev.stat_offline" },
+                  { "type": "stat", "id": "stat_new", "text": "{dev.stats.new}", "label": "@dev.stat_new", "on_click": "dev.stat_new" },
+                  { "type": "stat", "id": "stat_duplicate", "text": "{dev.stats.duplicate}", "label": "@dev.stat_duplicate", "on_click": "dev.stat_duplicate" }
+                ]
+              },
+              {
+                "type": "row",
+                "gap": "s",
+                "align": "end",
+                "children": [
+                  { "type": "input", "id": "dev_search", "grow": 2, "label": "@dev.search", "placeholder": "@dev.search_hint", "value": "{dev.search}", "on_change": "dev.refresh" },
+                  { "type": "input", "id": "dev_vendor", "grow": 1, "label": "@dev.vendor", "value": "{dev.vendor}", "suggestions": "{dev.vendors}", "on_change": "dev.refresh" },
+                  { "type": "select", "id": "dev_tag", "label": "@dev.tag", "value": "{dev.tag}", "options": "{dev.tag_options}", "on_change": "dev.refresh" },
+                  { "type": "select", "id": "dev_status", "label": "@dev.status", "value": "{dev.filter}", "on_change": "dev.refresh", "options": [
+                    { "value": "", "label": "@dev.stat_all" },
+                    { "value": "known", "label": "@dev.stat_known" },
+                    { "value": "unknown", "label": "@dev.stat_unknown" },
+                    { "value": "offline", "label": "@dev.stat_offline" },
+                    { "value": "new", "label": "@dev.stat_new" },
+                    { "value": "duplicate", "label": "@dev.stat_duplicate" }
+                  ] },
+                  { "type": "button", "text": "@dev.clear", "on_click": "dev.clear" }
+                ]
+              },
+              {
+                "type": "row",
+                "gap": "m",
+                "align": "center",
+                "children": [
+                  { "type": "text", "text": "@dev.columns", "style": "muted" },
+                  { "type": "checkbox", "label": "IPv6", "value": "{dev.cols.ipv6}" },
+                  { "type": "checkbox", "label": "MAC", "value": "{dev.cols.mac}" },
+                  { "type": "checkbox", "label": "@col.hostname", "value": "{dev.cols.hostname}" },
+                  { "type": "checkbox", "label": "@col.vendor", "value": "{dev.cols.vendor}" },
+                  { "type": "checkbox", "label": "@col.name", "value": "{dev.cols.name}" },
+                  { "type": "checkbox", "label": "@col.status", "value": "{dev.cols.status}" },
+                  { "type": "checkbox", "label": "@col.tags", "value": "{dev.cols.tags}" },
+                  { "type": "checkbox", "label": "@col.notes", "value": "{dev.cols.notes}" },
+                  { "type": "checkbox", "label": "@col.first_seen", "value": "{dev.cols.first_seen}" },
+                  { "type": "checkbox", "label": "@col.last_seen", "value": "{dev.cols.last_seen}" }
+                ]
+              },
+              {
+                "type": "table",
+                "id": "devices",
+                "grow": 1,
+                "paged": true,
+                "selected": "{dev.selected}",
+                "on_activate": "dev.open",
+                "on_sort": "dev.sort",
+                "columns": [
+                  { "key": "ip_last", "title": "IPv4", "width": 130, "sortable": true },
+                  { "key": "ipv6", "title": "IPv6", "visible": "{dev.cols.ipv6}" },
+                  { "key": "mac", "title": "MAC", "width": 150, "sortable": true, "visible": "{dev.cols.mac}" },
+                  { "key": "hostname", "title": "@col.hostname", "sortable": true, "visible": "{dev.cols.hostname}" },
+                  { "key": "vendor", "title": "@col.vendor", "sortable": true, "visible": "{dev.cols.vendor}" },
+                  { "key": "name", "title": "@col.name", "sortable": true, "visible": "{dev.cols.name}" },
+                  { "key": "status", "title": "@col.status", "width": 200, "visible": "{dev.cols.status}", "badges": {
+                    "bekannt": "success", "known": "success", "unbekannt": "danger", "unknown": "danger",
+                    "offline": "warning", "doppelte IP": "warning", "duplicate IP": "warning"
+                  } },
+                  { "key": "tags", "title": "@col.tags", "visible": "{dev.cols.tags}", "badges": {} },
+                  { "key": "notes", "title": "@col.notes", "visible": "{dev.cols.notes}" },
+                  { "key": "first_seen", "title": "@col.first_seen", "width": 150, "sortable": true, "visible": "{dev.cols.first_seen}" },
+                  { "key": "last_seen", "title": "@col.last_seen", "width": 150, "sortable": true, "visible": "{dev.cols.last_seen}" }
+                ]
+              },
+              {
+                "type": "row",
+                "gap": "m",
+                "children": [
+                  { "type": "text", "text": "@dev.hint", "style": "muted", "grow": 1 },
+                  { "type": "richtext", "text": "@dev.export", "visible": "{dev.export_csv}" }
+                ]
+              }
+            ]
+          },
           {
             "type": "tab",
             "title": "@tab.manufacturers",
@@ -53,6 +160,231 @@
                 ]
               },
               { "type": "text", "text": "@mf.hint", "style": "muted" }
+            ]
+          },
+          {
+            "type": "tab",
+            "title": "@tab.detail",
+            "children": [
+              { "type": "text", "text": "@det.none", "style": "muted", "visible": "{!det.id}" },
+              {
+                "type": "column",
+                "gap": "m",
+                "visible": "{det.id}",
+                "children": [
+                  {
+                    "type": "row",
+                    "gap": "s",
+                    "align": "center",
+                    "children": [
+                      { "type": "button", "text": "@det.back", "on_click": "det.back" },
+                      { "type": "button", "text": "@btn.reload", "on_click": "det.reload" },
+                      { "type": "text", "text": "{det.title}", "style": "heading", "grow": 1 }
+                    ]
+                  },
+                  {
+                    "type": "grid",
+                    "columns": 2,
+                    "gap": "m",
+                    "children": [
+                      {
+                        "type": "column",
+                        "gap": "s",
+                        "children": [
+                          { "type": "text", "text": "@det.device", "style": "subheading" },
+                          { "type": "table", "id": "det_info", "rows": "{det.info}", "columns": [
+                            { "key": "key", "title": "@det.field", "width": 180 },
+                            { "key": "value", "title": "@det.value" }
+                          ] }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "gap": "s",
+                        "children": [
+                          { "type": "text", "text": "@det.edit", "style": "subheading" },
+                          {
+                            "type": "row",
+                            "gap": "s",
+                            "align": "end",
+                            "children": [
+                              { "type": "input", "id": "det_name", "grow": 1, "label": "@col.name", "value": "{det.name}" },
+                              { "type": "button", "text": "@det.take_hostname", "on_click": "det.take_hostname", "enabled": "{det.hostname}" }
+                            ]
+                          },
+                          { "type": "input", "id": "det_notes", "label": "@col.notes", "value": "{det.notes}", "kind": "multiline" },
+                          { "type": "checkbox", "label": "@det.known", "value": "{det.known}" },
+                          { "type": "input", "id": "det_tags", "label": "@det.tags", "value": "{det.tags}", "placeholder": "iot, server" },
+                          { "type": "text", "text": "@det.all_tags", "style": "muted", "visible": "{det.all_tags}" },
+                          { "type": "button", "text": "@btn.save", "variant": "primary", "on_click": "det.save" }
+                        ]
+                      }
+                    ]
+                  },
+                  { "type": "text", "text": "@det.facts", "style": "subheading" },
+                  { "type": "text", "text": "@det.no_data", "style": "muted", "visible": "{!det.facts}" },
+                  { "type": "table", "id": "det_facts", "rows": "{det.facts}", "visible": "{det.facts}", "columns": [
+                    { "key": "section", "title": "@det.section", "width": 180 },
+                    { "key": "key", "title": "@det.field", "width": 200 },
+                    { "key": "value", "title": "@det.value" }
+                  ] },
+                  { "type": "text", "text": "@det.services", "style": "subheading" },
+                  { "type": "text", "text": "@det.no_data", "style": "muted", "visible": "{!det.services}" },
+                  { "type": "table", "id": "det_services", "rows": "{det.services}", "visible": "{det.services}", "columns": [
+                    { "key": "port", "title": "@det.port", "width": 90, "align": "end" },
+                    { "key": "proto", "title": "@det.proto", "width": 90 },
+                    { "key": "service", "title": "@det.service" },
+                    { "key": "product", "title": "@det.product" },
+                    { "key": "version", "title": "@det.version" }
+                  ] },
+                  { "type": "text", "text": "@det.history", "style": "subheading" },
+                  { "type": "chart", "id": "det_chart", "kind": "line", "stepped": true, "data": "{det.chart}", "x": "ts", "visible": "{det.chart}",
+                    "y": [ { "key": "level", "label": "@det.events" } ],
+                    "y_labels": { "0": "@det.offline", "1": "ARP", "2": "Detail" } },
+                  { "type": "table", "id": "det_history", "rows": "{det.history}", "columns": [
+                    { "key": "ts", "title": "@det.time", "width": 160 },
+                    { "key": "type", "title": "@det.type", "width": 160 },
+                    { "key": "ip", "title": "IP" }
+                  ] }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "tab",
+            "title": "@tab.config",
+            "children": [
+              {
+                "type": "column",
+                "gap": "m",
+                "children": [
+                  {
+                    "type": "row",
+                    "gap": "s",
+                    "children": [
+                      { "type": "button", "text": "@btn.save", "variant": "primary", "on_click": "cfg.save" },
+                      { "type": "text", "text": "@cfg.secret_hint", "style": "muted" }
+                    ]
+                  },
+                  { "type": "text", "text": "@cfg.arp", "style": "subheading" },
+                  { "type": "grid", "columns": 3, "gap": "m", "children": [
+                    { "type": "input", "id": "cfg_scan_range", "label": "@cfg.scan_range", "value": "{cfg.scan_range}" },
+                    { "type": "input", "id": "cfg_scan_interface", "label": "@cfg.scan_interface", "value": "{cfg.scan_interface}" },
+                    { "type": "input", "id": "cfg_scan_interval_seconds", "label": "@cfg.scan_interval_seconds", "value": "{cfg.scan_interval_seconds}" }
+                  ] },
+
+                  { "type": "text", "text": "@cfg.detail", "style": "subheading" },
+                  { "type": "grid", "columns": 3, "gap": "m", "children": [
+                    { "type": "checkbox", "label": "@cfg.detail_interval_enabled", "value": "{cfg.detail_interval_enabled}" },
+                    { "type": "input", "id": "cfg_detail_scan_interval_hours", "label": "@cfg.interval_hours", "value": "{cfg.detail_scan_interval_hours}" },
+                    { "type": "text", "text": "@cfg.detail_hint", "style": "muted" },
+                    { "type": "checkbox", "label": "@cfg.detail_dns_enabled", "value": "{cfg.detail_dns_enabled}" },
+                    { "type": "checkbox", "label": "@cfg.detail_mdns_enabled", "value": "{cfg.detail_mdns_enabled}" },
+                    { "type": "checkbox", "label": "@cfg.detail_ipv6_enabled", "value": "{cfg.detail_ipv6_enabled}" },
+                    { "type": "checkbox", "label": "@cfg.detail_http_tls_enabled", "value": "{cfg.detail_http_tls_enabled}" },
+                    { "type": "checkbox", "label": "@cfg.detail_upnp_enabled", "value": "{cfg.detail_upnp_enabled}" },
+                    { "type": "checkbox", "label": "@cfg.detail_smb_enabled", "value": "{cfg.detail_smb_enabled}" }
+                  ] },
+
+                  { "type": "text", "text": "@cfg.external", "style": "subheading" },
+                  { "type": "grid", "columns": 3, "gap": "m", "children": [
+                    { "type": "input", "id": "cfg_arpwatch_path", "label": "@cfg.arpwatch_path", "value": "{cfg.arpwatch_path}" },
+                    { "type": "checkbox", "label": "@cfg.active", "value": "{cfg.arpwatch_enabled}" }
+                  ] },
+                  { "type": "text", "text": "@cfg.remote_off", "style": "muted", "visible": "{!ui.remote}" },
+                  { "type": "grid", "columns": 3, "gap": "m", "visible": "{ui.remote}", "children": [
+                    { "type": "input", "id": "cfg_librenms_url", "label": "@cfg.librenms_url", "value": "{cfg.librenms_url}" },
+                    { "type": "input", "id": "cfg_librenms_timeout", "label": "@cfg.timeout", "value": "{cfg.librenms_timeout}" },
+                    { "type": "input", "id": "cfg_librenms_token", "label": "@cfg.librenms_token", "value": "{cfg.librenms_token}", "kind": "password", "placeholder": "@cfg.keep" },
+                    { "type": "checkbox", "label": "@cfg.librenms_enabled", "value": "{cfg.librenms_enabled}" },
+                    { "type": "checkbox", "label": "@cfg.librenms_verify_tls", "value": "{cfg.librenms_verify_tls}" },
+                    { "type": "text", "text": "" },
+                    { "type": "input", "id": "cfg_greenbone_report_url", "label": "@cfg.greenbone_report_url", "value": "{cfg.greenbone_report_url}" },
+                    { "type": "input", "id": "cfg_greenbone_timeout", "label": "@cfg.timeout", "value": "{cfg.greenbone_timeout}" },
+                    { "type": "input", "id": "cfg_greenbone_username", "label": "@cfg.user", "value": "{cfg.greenbone_username}" },
+                    { "type": "input", "id": "cfg_greenbone_password", "label": "@cfg.password", "value": "{cfg.greenbone_password}", "kind": "password", "placeholder": "@cfg.keep" },
+                    { "type": "checkbox", "label": "@cfg.greenbone_enabled", "value": "{cfg.greenbone_enabled}" },
+                    { "type": "checkbox", "label": "@cfg.greenbone_verify_tls", "value": "{cfg.greenbone_verify_tls}" },
+                    { "type": "button", "text": "@cfg.integrations_sync", "on_click": "cfg.integrations_sync" }
+                  ] },
+
+                  { "type": "text", "text": "@cfg.opnsense", "style": "subheading" },
+                  { "type": "grid", "columns": 3, "gap": "m", "children": [
+                    { "type": "checkbox", "label": "@cfg.opnsense_enabled", "value": "{cfg.opnsense_enabled}" },
+                    { "type": "checkbox", "label": "@cfg.verify_tls", "value": "{cfg.opnsense_verify_tls}" },
+                    { "type": "button", "text": "@cfg.sync_now", "on_click": "cfg.opnsense_sync" },
+                    { "type": "input", "id": "cfg_opnsense_url", "label": "@cfg.api_url", "value": "{cfg.opnsense_url}" },
+                    { "type": "input", "id": "cfg_opnsense_timeout", "label": "@cfg.timeout", "value": "{cfg.opnsense_timeout}" },
+                    { "type": "input", "id": "cfg_opnsense_interval_hours", "label": "@cfg.interval_hours", "value": "{cfg.opnsense_interval_hours}" },
+                    { "type": "input", "id": "cfg_opnsense_api_key", "label": "@cfg.api_key", "value": "{cfg.opnsense_api_key}", "kind": "password", "placeholder": "@cfg.keep" },
+                    { "type": "input", "id": "cfg_opnsense_api_secret", "label": "@cfg.api_secret", "value": "{cfg.opnsense_api_secret}", "kind": "password", "placeholder": "@cfg.keep" }
+                  ] },
+
+                  { "type": "text", "text": "@cfg.gotify", "style": "subheading" },
+                  { "type": "grid", "columns": 3, "gap": "m", "children": [
+                    { "type": "input", "id": "cfg_gotify_url", "label": "@cfg.gotify_url", "value": "{cfg.gotify_url}" },
+                    { "type": "input", "id": "cfg_gotify_token", "label": "@cfg.gotify_token", "value": "{cfg.gotify_token}", "kind": "password", "placeholder": "@cfg.keep" },
+                    { "type": "input", "id": "cfg_offline_threshold_hours", "label": "@cfg.offline_threshold_hours", "value": "{cfg.offline_threshold_hours}" },
+                    { "type": "checkbox", "label": "@cfg.notify_on_new", "value": "{cfg.notify_on_new}" },
+                    { "type": "checkbox", "label": "@cfg.notify_on_offline", "value": "{cfg.notify_on_offline}" },
+                    { "type": "checkbox", "label": "@cfg.notify_on_port_change", "value": "{cfg.notify_on_port_change}" },
+                    { "type": "button", "text": "@cfg.test_gotify", "on_click": "cfg.test_gotify" }
+                  ] },
+
+                  { "type": "text", "text": "@cfg.web", "style": "subheading" },
+                  { "type": "grid", "columns": 3, "gap": "m", "children": [
+                    { "type": "input", "id": "cfg_web_bind_host", "label": "@cfg.bind_host", "value": "{cfg.web_bind_host}" },
+                    { "type": "input", "id": "cfg_web_bind_port", "label": "@cfg.port", "value": "{cfg.web_bind_port}" },
+                    { "type": "input", "id": "cfg_timezone", "label": "@cfg.timezone", "value": "{cfg.timezone}" },
+                    { "type": "select", "id": "cfg_date_format", "label": "@cfg.date_format", "value": "{cfg.date_format}", "options": [
+                      { "value": "de", "label": "@cfg.date_de" },
+                      { "value": "en", "label": "@cfg.date_en" }
+                    ] }
+                  ] },
+
+                  { "type": "text", "text": "@cfg.api", "style": "subheading" },
+                  { "type": "grid", "columns": 3, "gap": "m", "children": [
+                    { "type": "checkbox", "label": "@cfg.api_enabled", "value": "{cfg.api_enabled}" },
+                    { "type": "input", "id": "cfg_api_token", "label": "@cfg.api_token", "value": "{cfg.api_token}", "kind": "password", "placeholder": "@cfg.keep" },
+                    { "type": "button", "text": "@cfg.new_api_token", "on_click": "cfg.new_api_token" },
+                    { "type": "text", "text": "@cfg.api_token_set", "style": "muted", "visible": "{cfg.api_token_set}" }
+                  ] },
+
+                  { "type": "text", "text": "@cfg.mqtt", "style": "subheading" },
+                  { "type": "grid", "columns": 3, "gap": "m", "children": [
+                    { "type": "checkbox", "label": "@cfg.mqtt_enabled", "value": "{cfg.mqtt_enabled}" },
+                    { "type": "input", "id": "cfg_mqtt_broker", "label": "@cfg.mqtt_broker", "value": "{cfg.mqtt_broker}" },
+                    { "type": "input", "id": "cfg_mqtt_port", "label": "@cfg.port", "value": "{cfg.mqtt_port}" },
+                    { "type": "input", "id": "cfg_mqtt_client_id", "label": "@cfg.mqtt_client_id", "value": "{cfg.mqtt_client_id}" },
+                    { "type": "input", "id": "cfg_mqtt_username", "label": "@cfg.mqtt_username", "value": "{cfg.mqtt_username}" },
+                    { "type": "input", "id": "cfg_mqtt_password", "label": "@cfg.password", "value": "{cfg.mqtt_password}", "kind": "password", "placeholder": "@cfg.keep" },
+                    { "type": "input", "id": "cfg_mqtt_topic_prefix", "label": "@cfg.mqtt_topic_prefix", "value": "{cfg.mqtt_topic_prefix}" },
+                    { "type": "input", "id": "cfg_mqtt_discovery_prefix", "label": "@cfg.mqtt_discovery_prefix", "value": "{cfg.mqtt_discovery_prefix}", "placeholder": "@cfg.mqtt_discovery_hint" },
+                    { "type": "row", "gap": "s", "children": [
+                      { "type": "button", "text": "@cfg.mqtt_sync", "on_click": "cfg.mqtt_sync" },
+                      { "type": "button", "text": "@cfg.mqtt_test", "on_click": "cfg.mqtt_test" }
+                    ] }
+                  ] },
+
+                  { "type": "text", "text": "@cfg.history", "style": "subheading" },
+                  { "type": "grid", "columns": 3, "gap": "m", "children": [
+                    { "type": "input", "id": "cfg_history_retention_days", "label": "@cfg.retention", "value": "{cfg.history_retention_days}" },
+                    { "type": "button", "text": "@cfg.cleanup_now", "on_click": "cfg.cleanup_history" },
+                    { "type": "text", "text": "@cfg.history_hint", "style": "muted" }
+                  ] },
+
+                  { "type": "row", "gap": "s", "children": [
+                    { "type": "button", "text": "@btn.save", "variant": "primary", "on_click": "cfg.save" }
+                  ] },
+
+                  { "type": "text", "text": "@cfg.users", "style": "subheading" },
+                  { "type": "grid", "columns": 3, "gap": "m", "children": [
+                    { "type": "input", "id": "user_name", "label": "@cfg.username", "value": "{user.name}" },
+                    { "type": "input", "id": "user_password", "label": "@cfg.password", "value": "{user.password}", "kind": "password", "min_length": 12, "message": "@cfg.password_short" },
+                    { "type": "button", "text": "@cfg.user_add", "on_click": "user.add" }
+                  ] }
+                ]
+              }
             ]
           }
         ]

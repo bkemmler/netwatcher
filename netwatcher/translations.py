@@ -91,6 +91,9 @@ TRANSLATIONS = {
         "Scan Events": "Scan Events",
         "keine Einträge": "no entries",
         "keine Daten": "no data",
+        "doppelte IP": "duplicate IP",
+        "Alle": "All",
+        "Gerät nicht gefunden": "Device not found",
         # config
         "Konfiguration – Netwatcher": "Configuration – Netwatcher",
         "ARP-Scan": "ARP Scan",

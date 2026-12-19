@@ -4,7 +4,8 @@ uikit commit used: `fd5c381` (gaps first reported against `29fd311`). Nothing he
 inside NetWatcher; each gap lists the interim workaround.
 
 Closed upstream in `900f8ea`/`fd5c381`: G4 (column `visible`), G5 (column `badges`), G9 (chart
-`stepped`, `y_labels`), G10 (input `suggestions`), G11 (`stat` tile). They stay listed for history.
+`stepped`, `y_labels`), G10 (input `suggestions`), G11 (`stat` tile). They stay listed for history;
+all five are used by the device views. Still open: G1, G2, G3, G6, G7, G8, G12, G13.
 
 | # | Missing | Needed for | Urgency | Workaround for now |
 |---|---|---|---|---|
@@ -14,8 +15,10 @@ Closed upstream in `900f8ea`/`fd5c381`: G4 (column `visible`), G5 (column `badge
 | G4 | Column chooser for tables | Device list: user picks visible columns (old UI has it) | low | Fixed column set in the template. |
 | G5 | Cell colour / badges per cell (status, tags) | Device list: online/offline, new, duplicate IP, tags as badges | medium | Plain text values (e.g. "online", "⚠"). |
 | G6 | Inline editing of several rows (bulk edit) | Device list: mark several devices known, set tags | low | Edit one device at a time in the detail view. |
-| G7 | File download / export from an event | Device export CSV/JSON | low | `richtext` link to the Flask `/export` route (login cookie of Flask applies). |
+| G7 | File download / export from an event | Device export CSV/JSON | low | `richtext` link to the Flask `/export` route (login cookie of Flask applies). The uikit process does not know Flask's address (richtext needs absolute links), so `/ui` stores it as config `web_public_url`; the links stay hidden until `/ui` was visited once. |
 | G8 | Deep link to a view/record (URL per device) | Bookmarks, links from Gotify/MQTT messages to a device | low | Links keep pointing to the old Flask detail page until removal. |
 | G9 | Step line and custom Y-axis labels in `chart` | Device history (online/offline over time) | low | Line chart with 0/1 values. |
 | G10 | Autocomplete input (suggestion list) | Vendor filter in device list | low | `select` bound to the vendor list. |
 | G11 | Clickable stat tiles / cards | Device list statistic filters (all, known, unknown, offline, new, duplicate IPs) | low | Buttons showing the counts. |
+| G12 | Active/selected marker for `stat` tiles | Show which statistic filter is active (old UI highlights the card) | low | The status `select` next to the search shows the active filter; a second click on a tile clears it. |
+| G13 | `visible`/`enabled` for a `tab` | Hide the device detail tab while no device is open | low | Tab always shown; it displays a hint text until a device is opened. |

@@ -43,6 +43,7 @@ DEFAULT_CONFIG = {
     "web_bind_port": "5000",
     "ui_bind_host": "0.0.0.0",
     "ui_bind_port": "5001",
+    "web_public_url": "",
     "oui_refresh_days": "30",
     "date_format": "de",
     "timezone": "Europe/Berlin",

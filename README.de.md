@@ -179,6 +179,14 @@ Timer nutzen `RandomizedDelaySec` gegen Boot-Kollisionen.
 - Herstellerseite mit Anzahl der Geräte, Suche, Sortierung und direktem Herstellerfilter in der Geräteliste
 - Health: unauthentifiziertes `GET /healthz` → `{"status":"ok","db":"ok","version":...}` für Monitoring/systemd-Probes
 
+## Neue Oberfläche (uikit, Pilot)
+
+Zweite Oberfläche auf Basis von [uikit](https://github.com/bkemmler/uikit) als eigener Prozess
+(`python -m netwatcher ui`, Dienst `netwatcher-ui.service`, Port `ui_bind_port` = 5001). Voraussetzung:
+uikit nach `.uikit` klonen (getestet mit Commit `fd5c381`, nicht committen, nichts darin ändern).
+Zugang nur nach Flask-Login über den Navbar-Link „Neue Oberfläche“ (`/ui`, leitet mit Zugriffstoken
+weiter). Details, Konfigurationsschlüssel und Prüfbefehl: Abschnitt „New UI“ in `README.md`.
+
 ## CLI-Kommandos
 
 ```sh

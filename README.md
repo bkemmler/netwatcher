@@ -178,6 +178,51 @@ opnsense/arpwatch/cleanup run as the `netwatcher` user. Timers use
 - Manufacturers page with device counts, search, sorting and direct manufacturer filter in device list
 - Health: unauthenticated `GET /healthz` → `{"status":"ok","db":"ok","version":...}` for monitoring/systemd probes
 
+## New UI (uikit, pilot)
+
+A second front end built on [uikit](https://github.com/bkemmler/uikit) runs as its own process
+next to Flask. It covers devices, manufacturers, device detail and configuration (incl. creating
+login users). The old Flask pages stay until the new UI is accepted; Flask stays for login, `/ui`,
+REST API, `/healthz` and export.
+
+**Prerequisite:** clone uikit into `.uikit` in the project folder (not committed, listed in
+`.gitignore`; do not modify it). Tested with commit `fd5c381`:
+
+```sh
+git clone https://github.com/bkemmler/uikit.git .uikit
+git -C .uikit checkout fd5c381
+```
+
+Clone it before copying the project to the server; `install.sh` copies `.uikit` along.
+
+**Start:**
+
+```sh
+NETWATCHER_DB=/opt/netwatcher/data/netwatcher.db .venv/bin/python -m netwatcher ui   # [--host H] [--port P]
+```
+
+On the server `install.sh` (also `--update`) installs and starts `netwatcher-ui.service`
+(user `netwatcher`, same placeholders as the other units).
+
+**Access:** open the Flask UI, log in, click "New UI" (route `/ui`). `/ui` reads the access token
+from `ui.token` next to the DB (mode 0600, new token on every start) and redirects to
+`http://<host>:<ui_bind_port>/#token=…`. Without the token the uikit page refuses the connection.
+Restarting `netwatcher-ui` revokes all open sessions. No TLS: token and data are readable on the LAN.
+
+| Config key | Default | Meaning |
+|---|---|---|
+| `ui_bind_host` | `0.0.0.0` | Bind address of the uikit process |
+| `ui_bind_port` | `5001` | Port of the uikit process |
+| `web_public_url` | empty | Flask address, set automatically on each `/ui` visit; used for the CSV/JSON export links |
+
+Files: template `netwatcher/ui/netwatcher.ui.json`, texts `netwatcher/ui/i18n/{de,en}.json`,
+initial state `netwatcher/ui/state.json`, logic `netwatcher/ui/app.py`. Missing framework
+features and their workarounds: `FRAMEWORK-GAPS.md`. Check the template with:
+
+```sh
+python3 .uikit/tools/uikit_check.py netwatcher/ui/netwatcher.ui.json --state netwatcher/ui/state.json
+```
+
 ## CLI commands
 
 ```sh
@@ -196,6 +241,7 @@ python -m netwatcher profile-scan --profile full    # all TCP ports
 python -m netwatcher integrations-sync              # arpwatch, LibreNMS, Greenbone
 python -m netwatcher mqtt-sync                      # publish all devices to MQTT
 python -m netwatcher serve                          # Flask dev server (test only)
+python -m netwatcher ui [--host H] [--port P]       # new uikit UI (needs .uikit, see above)
 ```
 
 ## Tests
