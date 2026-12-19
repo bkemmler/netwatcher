@@ -1,0 +1,62 @@
+{
+  "$schema": "../../.uikit/schema/template.schema.json",
+  "uikit": 1,
+  "i18n": { "de": "i18n/de.json", "en": "i18n/en.json" },
+  "default_lang": "de",
+  "root": {
+    "type": "window",
+    "title": "@app.title",
+    "padding": "m",
+    "children": [
+      {
+        "type": "menu",
+        "items": [
+          {
+            "text": "@menu.lang",
+            "items": [
+              { "text": "Deutsch", "on_click": "lang.de" },
+              { "text": "English", "on_click": "lang.en" }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "tabs",
+        "id": "main_tabs",
+        "grow": 1,
+        "value": "{ui.tab}",
+        "children": [
+          {
+            "type": "tab",
+            "title": "@tab.manufacturers",
+            "children": [
+              {
+                "type": "row",
+                "gap": "s",
+                "align": "end",
+                "children": [
+                  { "type": "input", "id": "mf_search", "label": "@mf.search", "placeholder": "@mf.search_hint", "value": "{mf.search}", "on_change": "mf.search" }
+                ]
+              },
+              {
+                "type": "table",
+                "id": "manufacturers",
+                "grow": 1,
+                "paged": true,
+                "row_key": "vendor",
+                "selected": "{mf.selected}",
+                "on_activate": "mf.open",
+                "on_sort": "mf.sort",
+                "columns": [
+                  { "key": "vendor", "title": "@mf.col_vendor", "sortable": true },
+                  { "key": "device_count", "title": "@mf.col_count", "width": 160, "align": "end", "sortable": true }
+                ]
+              },
+              { "type": "text", "text": "@mf.hint", "style": "muted" }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

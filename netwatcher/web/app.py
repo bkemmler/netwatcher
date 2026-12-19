@@ -9,6 +9,7 @@ import secrets
 from collections import Counter
 from functools import wraps
 from typing import Any
+from urllib.parse import urlsplit
 
 import bcrypt
 from flask import (
@@ -516,6 +517,25 @@ def create_app() -> Flask:
             "manufacturers.html", manufacturers=items,
             search=search or "", sort=sort, dir=direction,
         )
+
+    @app.route("/ui")
+    @login_required
+    def ui():
+        """Gate to the uikit front end: only logged-in users get its token."""
+        from ..ui.app import token_path
+
+        try:
+            token = token_path(DB_PATH).read_text(encoding="utf-8").strip()
+        except OSError:
+            token = ""
+        if not token:
+            flash(t("Neue Oberfläche läuft nicht (python -m netwatcher ui)"), "error")
+            return redirect(url_for("manufacturers"))
+        host = urlsplit("//" + request.host).hostname or "localhost"
+        if ":" in host:
+            host = f"[{host}]"
+        port = db.get_config(DB_PATH).get("ui_bind_port", "5001")
+        return redirect(f"http://{host}:{port}/#token={token}")
 
     @app.route("/devices/<int:id>", methods=["GET", "POST"])
     @login_required

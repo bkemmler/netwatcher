@@ -188,6 +188,8 @@ TRANSLATIONS = {
         "Test-Nachricht verschickt": "Test message sent",
         "Test-Nachricht fehlgeschlagen (URL/Token prüfen)": "Test message failed (check URL/token)",
         "Konfiguration gespeichert": "Configuration saved",
+        "Neue Oberfläche": "New UI",
+        "Neue Oberfläche läuft nicht (python -m netwatcher ui)": "New UI is not running (python -m netwatcher ui)",
         "Benutzername und Passwort erforderlich": "Username and password required",
         "Passwort zu kurz (min. 6 Zeichen)": "Password too short (min. 6 characters)",
         "Passwort zu kurz (min. 12 Zeichen)": "Password too short (min. 12 characters)",

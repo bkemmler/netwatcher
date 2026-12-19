@@ -120,6 +120,13 @@ def cmd_serve(args: argparse.Namespace) -> None:
     app.run(host=host, port=port, debug=args.debug)
 
 
+def cmd_ui(args: argparse.Namespace) -> None:
+    """Run the uikit front end (pilot)."""
+    from .ui.app import serve
+
+    serve(args.db, args.host, args.port)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="netwatcher")
     p.add_argument(
@@ -169,6 +176,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--port", default=None)
     sp.add_argument("--debug", action="store_true")
     sp.set_defaults(func=cmd_serve)
+
+    sp = sub.add_parser("ui", help="Start uikit front end (access via Flask /ui)")
+    sp.add_argument("--host", default=None)
+    sp.add_argument("--port", default=None)
+    sp.set_defaults(func=cmd_ui)
 
     return p
 

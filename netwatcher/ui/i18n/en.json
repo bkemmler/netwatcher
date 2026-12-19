@@ -1,0 +1,11 @@
+{
+  "app.title": "NetWatcher",
+  "menu.lang": "Language",
+  "tab.manufacturers": "Manufacturers",
+  "mf.search": "Search",
+  "mf.search_hint": "Manufacturer name",
+  "mf.col_vendor": "Manufacturer",
+  "mf.col_count": "Device count",
+  "mf.hint": "Double-click a manufacturer to show its devices.",
+  "mf.devices_pending": "Device view follows in the next step."
+}

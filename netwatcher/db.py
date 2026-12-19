@@ -41,6 +41,8 @@ DEFAULT_CONFIG = {
     "gotify_token": "",
     "web_bind_host": "0.0.0.0",
     "web_bind_port": "5000",
+    "ui_bind_host": "0.0.0.0",
+    "ui_bind_port": "5001",
     "oui_refresh_days": "30",
     "date_format": "de",
     "timezone": "Europe/Berlin",
