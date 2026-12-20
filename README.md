@@ -1,4 +1,4 @@
-# Netwatcher (v1.12.0)
+# Netwatcher (v1.13.0)
 
 Network device scanner for Proxmox LXC (Debian 13 / Trixie).
 Scans the local network every 5 minutes for new devices (`arp-scan`),
@@ -163,8 +163,8 @@ opnsense/arpwatch/cleanup run as the `netwatcher` user. Timers use
 
 - **Web UI**: `https://<lxc-ip>:5001/` (uikit, see below). Accept the self-signed certificate once in the browser.
 - Login with a user created by `add-user` or in *Configuration*; "Log out" in the toolbar
-- Language: the `language` config is the start language (also used for Gotify/MQTT notifications); the DE/EN switch in the UI changes it for the logged-in user only, until the service restarts. Limit: the open device detail and the tag list are shared by all users and show the language of whoever switched or clicked last
-- Several users at once: saving reloads the device table and shows the toast only for the user who clicked; the stat tiles update for everybody, other users see new rows on their next click or filter
+- Language: the `language` config is the start language (also used for Gotify/MQTT notifications); the DE/EN switch in the UI changes it for the logged-in user only, until the service restarts. Limit: only the entry "All" in the tag filter stays in the start language
+- Several users at once: search, filters, sort, columns, open tab and device detail are kept per user (not saved; reset to the defaults when the service restarts). Saving reloads the device table and shows the toast only for the user who clicked; the stat tiles update for everybody, other users see new rows on their next click or filter. A device another user has open in the detail view shows the old values until it is opened again
 - Devices: search (incl. CIDR like `10.0.0.0/24`)/filter/sort, show/hide columns, edit one device in the detail view (name/known/notes/tags)
 - Stat tiles act as single-select filters (All / Known / Unknown / Offline / New 24h / Duplicate IPs); Offline uses the configured `offline_threshold_hours`. Colours: Known green, Unknown yellow, New blue, Offline red and Duplicate IPs yellow only while their count is above 0, All neutral
 - Tags: free grouping (`iot`, `guest`, `infra`, …) with filter dropdown

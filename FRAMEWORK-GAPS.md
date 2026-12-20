@@ -3,7 +3,13 @@
 uikit commit used: `f8aaf29` (gaps first reported against `29fd311`). Nothing here is rebuilt
 inside NetWatcher; each gap lists the interim workaround.
 
-**Still open: G2, G6, G8, G16.** None blocks anything; all are low or medium.
+**Still open: G6, G8, G16.** None blocks anything; all are low or medium.
+
+Closed with uikit `me.` (package E1, `da3d3cd`) and used since v1.13.0: G2. Search, filters, sort,
+columns, tab, device detail and the user form live under `me.*` per user; tiles, tag and vendor
+lists and the configuration stay shared. `me.` is not persisted. Accepted: the entry "All" in the
+shared tag list stays in the start language, and a detail another user has open is not refreshed
+when someone saves the same device.
 
 Closed upstream in `560d81f` (R3.44) and used since v1.12.0: G17 (`variant` on `stat`; Offline and
 Duplicate IPs through `{dev.tone.*}`, coloured only while > 0). Also used from package E1
@@ -34,7 +40,7 @@ native program ignores both, which does not matter for this web pilot.
 | # | Missing | Needed for | Urgency | Workaround for now |
 |---|---|---|---|---|
 | G1 | ~~Per-user login, logout and token revocation in the uikit process~~ | Access control on the LAN | closed | Used: uikit login option. |
-| G2 | Separate state per browser/user (state is shared by all tabs) | Two users filtering or selecting at the same time see each other's search, selection and tab. More relevant now that several named users can log in. | medium | Accept for a small admin team; keep shared paths few (search, selection). Solvable now with uikit `me.` (R5.14, `da3d3cd`): move filter, search, columns, selection and `det.*` there; own step, not done yet. |
+| G2 | ~~Separate state per browser/user (state is shared by all tabs)~~ | Two users filtering or selecting at the same time saw each other's search, selection and tab | closed | Used since v1.13.0, see above. |
 | G3 | ~~TLS for the uikit server~~ | Passwords and data on the LAN | closed | Used: `tls=` with the certificate next to the DB. |
 | G4 | ~~Column chooser for tables~~ | Device list | closed | Used. |
 | G5 | ~~Cell colour / badges per cell~~ | Device list status and tags | closed | Used. |

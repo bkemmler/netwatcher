@@ -53,7 +53,7 @@
   "det.take_hostname": "Use hostname",
   "det.known": "mark as known",
   "det.tags": "Tags (comma-separated, e.g. iot, guest, infra)",
-  "det.all_tags": "Existing tags: {det.all_tags}",
+  "det.all_tags": "Existing tags: {me.det.all_tags}",
   "det.field": "Field",
   "det.value": "Value",
   "det.section": "Section",

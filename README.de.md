@@ -1,4 +1,4 @@
-# Netwatcher (v1.12.0)
+# Netwatcher (v1.13.0)
 
 Netzwerk-Geräte-Scanner für den Einsatz in einem Proxmox-LXC (Debian 13 / Trixie).
 Scanned alle 5 Minuten das lokale Netzwerk nach neuen Geräten (`arp-scan`),
@@ -158,8 +158,8 @@ Timer nutzen `RandomizedDelaySec` gegen Boot-Kollisionen.
 
 - **Web-UI**: `https://<lxc-ip>:5001/` (uikit, siehe unten). Selbstsigniertes Zertifikat einmal im Browser bestätigen.
 - Login mit Benutzer aus `add-user` oder *Konfiguration*; „Abmelden“ in der Werkzeugleiste
-- Sprache: Die `language`-Config ist die Startsprache (gilt auch für Gotify/MQTT-Meldungen); der Wechsel DE/EN in der Oberfläche gilt nur für den angemeldeten Nutzer, bis der Dienst neu startet. Grenze: Das offene Geräte-Detail und die Tag-Liste teilen sich alle Nutzer, sie stehen in der Sprache dessen, der zuletzt umgeschaltet oder geklickt hat
-- Mehrere Nutzer gleichzeitig: Speichern lädt die Gerätetabelle und zeigt die Meldung nur beim Auslöser; die Kacheln aktualisieren sich bei allen, neue Zeilen sehen andere beim nächsten Klick oder Filter
+- Sprache: Die `language`-Config ist die Startsprache (gilt auch für Gotify/MQTT-Meldungen); der Wechsel DE/EN in der Oberfläche gilt nur für den angemeldeten Nutzer, bis der Dienst neu startet. Grenze: Nur der Eintrag „Alle“ im Tag-Filter bleibt in der Startsprache
+- Mehrere Nutzer gleichzeitig: Suche, Filter, Sortierung, Spalten, offener Tab und Geräte-Detail gelten je Nutzer (nicht gespeichert; nach einem Neustart des Dienstes wieder Standard). Speichern lädt die Gerätetabelle und zeigt die Meldung nur beim Auslöser; die Kacheln aktualisieren sich bei allen, neue Zeilen sehen andere beim nächsten Klick oder Filter. Hat ein anderer Nutzer dasselbe Gerät im Detail offen, sieht er die alten Werte bis zum erneuten Öffnen
 - Kachelfarben: Bekannt grün, Unbekannt gelb, Neu blau, Offline rot und Doppelte IPs gelb nur bei Anzahl > 0, Alle neutral
 - Geräte: Suche (inkl. CIDR wie `10.0.0.0/24`)/Filtern/Sortieren, Spalten ein-/ausblenden, ein Gerät in der Detailansicht bearbeiten (Name/bekannt/Notizen/Tags)
 - Statistik-Kacheln als Single-Select-Filter (Alle / Bekannt / Unbekannt / Offline / Neu 24h / Doppelte IPs); Offline nutzt `offline_threshold_hours`

@@ -125,9 +125,9 @@ def test_template_tiles_mark_their_filter_and_detail_tab_hides():
                 yield from walk(v)
 
     tiles = {n["on_click"]: n["active"] for n in walk(tpl) if n.get("type") == "stat" and n.get("on_click")}
-    assert tiles == {f"dev.stat_{f or 'all'}": {"path": "dev.filter", "eq": f} for f in ui.STATUS_FILTERS}
+    assert tiles == {f"dev.stat_{f or 'all'}": {"path": "me.dev.filter", "eq": f} for f in ui.STATUS_FILTERS}
     detail = [n for n in walk(tpl) if n.get("type") == "tab" and n.get("title") == "@tab.detail"]
-    assert [t.get("visible") for t in detail] == ["{det.id}"]
+    assert [t.get("visible") for t in detail] == ["{me.det.id}"]
 
 
 def test_serve_without_users_stops(tmp_db):
@@ -143,9 +143,10 @@ def test_handlers(vendors):
     toasts = []
     app.notify = lambda text, level="info", timeout=None: toasts.append((text, level))
     h = app._handlers
+    app._local.user = "admin"  # as uikit does while a handler of this user runs: me.* is admin's
     total, rows = app._rows["manufacturers"](0, 10, None)
     assert total == 3
-    app.set("mf.search", "alp")
+    app.set("me.mf.search", "alp")
     h["mf.search"]({"value": "alp"})
     assert app._rows["manufacturers"](0, 10, None)[0] == 1
     assert app.get("dev.stats.all") == 4 and app.get("dev.vendors") == ["Alpha", "Beta", "Gamma"]
@@ -153,26 +154,26 @@ def test_handlers(vendors):
     assert app.get("dev.tone.duplicate") == ("warning" if app.get("dev.stats.duplicate") else "neutral")
 
     h["mf.open"]({"row_key": "Beta"})
-    assert app.get("dev.vendor") == "Beta" and app.get("ui.tab") == 0
+    assert app.get("me.dev.vendor") == "Beta" and app.get("me.ui.tab") == 0
     assert app._rows["devices"](0, 10, None)[0] == 2
     h["dev.stat_offline"]({})
-    assert app.get("dev.filter") == "offline"
+    assert app.get("me.dev.filter") == "offline"
     h["dev.stat_offline"]({})
-    assert app.get("dev.filter") == ""
+    assert app.get("me.dev.filter") == ""
 
     h["dev.open"]({"row_key": 2})
-    assert app.get("ui.tab") == 2 and app.get("det.id") == 2
-    app.update({"det.name": "Printer", "det.tags": "iot, office", "det.known": True})
+    assert app.get("me.ui.tab") == 2 and app.get("me.det.id") == 2
+    app.update({"me.det.name": "Printer", "me.det.tags": "iot, office", "me.det.known": True})
     h["det.save"]({})
     assert db.get_device(2, vendors)["name"] == "Printer" and db.get_device_tags(2, vendors) == ["iot", "office"]
     h["dev.open"]({"row_key": 999})
-    assert toasts[-1][1] == "warning" and app.get("det.id") == 2
+    assert toasts[-1][1] == "warning" and app.get("me.det.id") == 2
 
-    app.set("user.name", "eve")
+    app.set("me.user.name", "eve")
     h["user.add"]({"secrets": {"user_password": "short"}})
     assert toasts[-1][1] == "error"
     h["user.add"]({"secrets": {"user_password": "e" * 12}})
-    assert toasts[-1][1] == "success" and app.get("user.name") == ""
+    assert toasts[-1][1] == "success" and app.get("me.user.name") == ""
     assert app.login.login("eve", "e" * 12, "test")[0]  # the running login sees the new user
     assert "e" * 12 not in json.dumps(app.state)
 
@@ -187,23 +188,33 @@ def test_handlers(vendors):
     assert tok and app.get("cfg.api_token_set") is True and tok not in json.dumps(app.state)
     assert tok in toasts[-1][0]
 
-    app._local.user = "admin"  # as uikit does while a handler of this user runs
     h["lang.en"]({})
-    assert app.get("me.lang") == "en" and app.get("det.info")[0]["key"] == "IP (last)"
+    assert app.get("me.lang") == "en" and app.get("me.det.info")[0]["key"] == "IP (last)"
     assert app.lang == "de"  # uikit switches only the caller's language
-    app._local.user = "eve"
-    assert app.get("me.lang") == "de"
-    app._local.user = None
+    assert app.get("dev.tag_options")[0]["label"] == "Alle"  # shared list stays in the start language
 
     downloads = []
     app.download = lambda data, name, mime=None: downloads.append((data, name, mime))
-    app.update({"dev.vendor": "Beta", "dev.filter": ""})
+    app.update({"me.dev.vendor": "Beta", "me.dev.filter": ""})
     h["dev.export_csv"]({})
     data, name, mime = downloads[-1]
     assert name == "netwatcher-devices.csv" and mime == "text/csv"
     assert data.splitlines()[0].startswith("id,mac,ip_last") and len(data.splitlines()) == 3
     h["dev.export_json"]({})
     assert [d["vendor"] for d in json.loads(downloads[-1][0])] == ["Beta", "Beta"]
+
+    # G2: a second user starts from the defaults and does not see admin's view
+    app._local.user = "eve"
+    assert app.get("me.lang") == "de" and app.get("me.det.id") is None and app.get("me.dev.vendor") == ""
+    assert app._rows["devices"](0, 10, None)[0] == 4
+    h["dev.stat_offline"]({})
+    h["dev.open"]({"row_key": 1})
+    assert app.get("me.det.id") == 1 and app.get("me.det.info")[0]["key"] == "IP (zuletzt)"
+    app._local.user = "admin"
+    assert app.get("me.dev.filter") == "" and app.get("me.dev.vendor") == "Beta" and app.get("me.det.id") == 2
+    assert app._rows["devices"](0, 10, None)[0] == 2
+    assert "me" not in app.state or app.state["me"]["dev"]["vendor"] == ""  # shared defaults untouched
+    app._local.user = None
 
 
 @needs_uikit

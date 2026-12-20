@@ -53,7 +53,7 @@
   "det.take_hostname": "Hostname übernehmen",
   "det.known": "als bekannt markieren",
   "det.tags": "Tags (komma-getrennt, z.B. iot, gast, infra)",
-  "det.all_tags": "Vorhandene Tags: {det.all_tags}",
+  "det.all_tags": "Vorhandene Tags: {me.det.all_tags}",
   "det.field": "Feld",
   "det.value": "Wert",
   "det.section": "Bereich",

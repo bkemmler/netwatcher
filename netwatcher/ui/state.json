@@ -1,19 +1,24 @@
 {
-  "ui": { "tab": 0, "remote": false },
-  "mf": { "search": "", "selected": null },
+  "ui": { "remote": false },
   "dev": {
-    "search": "", "vendor": "", "tag": "", "filter": "", "selected": null, "sort": null, "profile": "detail",
     "stats": { "all": 0, "known": 0, "unknown": 0, "offline": 0, "new": 0, "duplicate": 0 },
     "tone": { "offline": "neutral", "duplicate": "neutral" },
-    "stale_hours": 24, "vendors": [], "tag_options": [],
-    "cols": { "ipv6": false, "mac": true, "hostname": true, "vendor": true, "name": true, "status": true,
-              "tags": true, "notes": false, "first_seen": true, "last_seen": true }
-  },
-  "det": {
-    "id": null, "title": "", "name": "", "notes": "", "known": false, "tags": "", "hostname": "", "all_tags": "",
-    "info": [], "facts": [], "services": [], "chart": [], "history": []
+    "stale_hours": 24, "vendors": [], "tag_options": []
   },
   "cfg": {"scan_range": "", "scan_interface": "", "scan_interval_seconds": "", "detail_scan_interval_hours": "", "offline_threshold_hours": "", "history_retention_days": "", "mqtt_broker": "", "mqtt_port": "", "mqtt_username": "", "mqtt_topic_prefix": "", "mqtt_discovery_prefix": "", "mqtt_client_id": "", "arpwatch_path": "", "gotify_url": "","date_format": "", "timezone": "", "opnsense_url": "", "opnsense_timeout": "", "opnsense_interval_hours": "", "librenms_url": "", "librenms_timeout": "", "greenbone_report_url": "", "greenbone_username": "", "greenbone_timeout": "", "notify_on_new": false, "notify_on_offline": false, "notify_on_port_change": false, "api_enabled": false, "mqtt_enabled": false, "detail_interval_enabled": false, "detail_dns_enabled": false, "detail_mdns_enabled": false, "detail_ipv6_enabled": false, "detail_http_tls_enabled": false, "detail_upnp_enabled": false, "detail_smb_enabled": false, "opnsense_enabled": false, "opnsense_verify_tls": false, "arpwatch_enabled": false, "librenms_enabled": false, "librenms_verify_tls": false, "greenbone_enabled": false, "greenbone_verify_tls": false, "api_token_set": false},
-  "user": { "name": "" },
-  "me": { "lang": "de" }
+  "me": {
+    "lang": "de",
+    "ui": { "tab": 0 },
+    "mf": { "search": "", "selected": null },
+    "dev": {
+      "search": "", "vendor": "", "tag": "", "filter": "", "selected": null, "sort": null, "profile": "detail",
+      "cols": { "ipv6": false, "mac": true, "hostname": true, "vendor": true, "name": true, "status": true,
+                "tags": true, "notes": false, "first_seen": true, "last_seen": true }
+    },
+    "det": {
+      "id": null, "title": "", "name": "", "notes": "", "known": false, "tags": "", "hostname": "", "all_tags": "",
+      "info": [], "facts": [], "services": [], "chart": [], "history": []
+    },
+    "user": { "name": "" }
+  }
 }

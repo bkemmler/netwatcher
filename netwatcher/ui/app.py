@@ -429,7 +429,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
     tr = lambda s: gettext(s, ui_lang())  # noqa: E731
 
     def dev_filter() -> dict:
-        return app.get("dev") or {}
+        return app.get("me.dev") or {}  # per user (uikit me.), so filters do not leak between admins
 
     def refresh_devices(stats: bool = False) -> None:
         cfg_now = db.get_config(db_path)
@@ -441,7 +441,8 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
             upd["dev.tone.duplicate"] = "warning" if st["duplicate"] else "neutral"
             upd["dev.stale_hours"] = stale_hours(cfg_now)
             upd["dev.vendors"] = [m["vendor"] for m in db.list_manufacturers(db_path=db_path)]
-            upd["dev.tag_options"] = [{"value": "", "label": tr("Alle")}] + [
+            # shared list: "All" in the start language, not in the language of whoever clicked last
+            upd["dev.tag_options"] = [{"value": "", "label": gettext("Alle", app.lang or "de")}] + [
                 {"value": t["name"], "label": f"{t['name']} ({t['device_count']})"} for t in db.list_tags(db_path)]
         app.update(upd)
         app.refresh_rows("devices")
@@ -454,7 +455,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
         if det is None:
             app.notify(tr("Gerät nicht gefunden"), "warning")
             return False
-        app.update({f"det.{k}": v for k, v in det.items()})
+        app.update({f"me.det.{k}": v for k, v in det.items()})
         return True
 
     def start(args: tuple[str, ...], ok_text: str, fail_text: str) -> None:
@@ -478,8 +479,8 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
         if app.user:
             app.set("me.lang", lang)
         refresh_devices(stats=True)
-        if app.get("det.id"):
-            load_detail(app.get("det.id"))
+        if app.get("me.det.id"):
+            load_detail(app.get("me.det.id"))
 
     @app.on("mode.light")
     def mode_light(data):
@@ -491,7 +492,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
 
     # --- devices ---
     @app.on("dev.refresh")
-    def dev_refresh(data):  # filter inputs: the renderer has already written dev.*
+    def dev_refresh(data):  # filter inputs: the renderer has already written me.dev.*
         refresh_devices()
 
     @app.on("dev.reload")
@@ -500,12 +501,12 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
 
     @app.on("dev.sort")
     def dev_sort(data):
-        app.set("dev.sort", {"key": (data or {}).get("key"), "dir": (data or {}).get("dir")})
+        app.set("me.dev.sort", {"key": (data or {}).get("key"), "dir": (data or {}).get("dir")})
         refresh_devices()
 
     def stat_filter(name: str):
         def handler(data):
-            app.set("dev.filter", "" if app.get("dev.filter") == name else name)  # second click clears
+            app.set("me.dev.filter", "" if app.get("me.dev.filter") == name else name)  # second click clears
             refresh_devices()
         app.on(f"dev.stat_{name or 'all'}")(handler)
 
@@ -514,12 +515,12 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
 
     @app.on("dev.clear")
     def dev_clear(data):
-        app.update({"dev.search": "", "dev.vendor": "", "dev.tag": "", "dev.filter": ""})
+        app.update({"me.dev.search": "", "me.dev.vendor": "", "me.dev.tag": "", "me.dev.filter": ""})
         refresh_devices()
 
     def export(fmt: str):
         def handler(data):
-            app.download(*export_devices(db_path, dev_filter(), app.get("dev.sort"), fmt))
+            app.download(*export_devices(db_path, dev_filter(), app.get("me.dev.sort"), fmt))
         app.on(f"dev.export_{fmt}")(handler)
 
     for fmt in ("csv", "json"):
@@ -528,7 +529,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
     @app.on("dev.open")
     def dev_open(data):
         if load_detail((data or {}).get("row_key")):
-            app.set("ui.tab", 2)
+            app.set("me.ui.tab", 2)
 
     @app.on("scan.arp")
     def scan_arp(data):
@@ -540,7 +541,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
 
     @app.on("scan.profile")
     def scan_profile(data):
-        profile = app.get("dev.profile")
+        profile = app.get("me.dev.profile")
         if profile not in scanner.SCAN_PROFILES:
             app.notify(tr("Unbekanntes Scan-Profil"), "error")
             return
@@ -553,7 +554,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
 
     # --- manufacturers ---
     @app.on("mf.search")
-    def mf_search(data):  # the renderer has already written mf.search
+    def mf_search(data):  # the renderer has already written me.mf.search
         app.refresh_rows("manufacturers")
 
     @app.on("mf.sort")
@@ -565,38 +566,38 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
         vendor = (data or {}).get("row_key")
         if vendor is None:
             return
-        app.update({"dev.search": "", "dev.tag": "", "dev.filter": "", "dev.vendor": vendor, "ui.tab": 0})
+        app.update({"me.dev.search": "", "me.dev.tag": "", "me.dev.filter": "", "me.dev.vendor": vendor, "me.ui.tab": 0})
         refresh_devices()
 
     @app.rows("manufacturers")
     def mf_rows(offset, count, sort):
-        return manufacturer_rows(db_path, app.get("mf.search"), offset, count, sort)
+        return manufacturer_rows(db_path, app.get("me.mf.search"), offset, count, sort)
 
     # --- device detail ---
     @app.on("det.save")
     def det_save(data):
-        device_id = app.get("det.id")
+        device_id = app.get("me.det.id")
         if not device_id:
             return
-        db.update_device_meta(device_id, app.get("det.name") or None, app.get("det.notes") or None,
-                              1 if app.get("det.known") else 0, db_path)
-        db.set_device_tags(device_id, [t.strip() for t in (app.get("det.tags") or "").split(",") if t.strip()], db_path)
+        db.update_device_meta(device_id, app.get("me.det.name") or None, app.get("me.det.notes") or None,
+                              1 if app.get("me.det.known") else 0, db_path)
+        db.set_device_tags(device_id, [t.strip() for t in (app.get("me.det.tags") or "").split(",") if t.strip()], db_path)
         app.notify(tr("Gerät aktualisiert"), "success")
         load_detail(device_id)
         refresh_devices(stats=True)
 
     @app.on("det.take_hostname")
     def det_take_hostname(data):
-        app.set("det.name", app.get("det.hostname") or "")
+        app.set("me.det.name", app.get("me.det.hostname") or "")
 
     @app.on("det.reload")
     def det_reload(data):
-        if app.get("det.id"):
-            load_detail(app.get("det.id"))
+        if app.get("me.det.id"):
+            load_detail(app.get("me.det.id"))
 
     @app.on("det.back")
     def det_back(data):
-        app.set("ui.tab", 0)
+        app.set("me.ui.tab", 0)
 
     # --- config ---
     @app.on("cfg.save")
@@ -676,13 +677,13 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
 
     @app.on("user.add")
     def user_add(data):
-        username = (app.get("user.name") or "").strip()
+        username = (app.get("me.user.name") or "").strip()
         password = ((data or {}).get("secrets") or {}).get("user_password") or ""  # secret input, never in the state
         msg = add_user(db_path, username, password)
         if msg:
             app.notify(tr(msg), "error")
             return
-        app.set("user.name", "")
+        app.set("me.user.name", "")
         app.notify(f"{tr('Benutzer angelegt')} '{username}'", "success")
 
     register_http(app, db_path)
