@@ -415,13 +415,18 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
     state = json.loads((HERE / "state.json").read_text(encoding="utf-8"))
     state["cfg"] = config_state(cfg)
     state["ui"]["remote"] = remote_enabled()
+    state["me"]["lang"] = lang  # start value of every user's language
     app = App(
         HERE / "netwatcher.ui.json", state=state, mode="dark", lang=lang,
         host=host or cfg.get("ui_bind_host", "0.0.0.0"),
         port=int(port or cfg.get("ui_bind_port", "5001")),
         users=users_path(db_path), tls=tls_files(db_path),  # login option: no access token
     )
-    tr = lambda s: gettext(s, app.lang or "de")  # noqa: E731
+    def ui_lang() -> str:
+        """Language of the user who caused the call (uikit set_lang is per user); app.lang outside."""
+        return (app.get("me.lang") if app.user else None) or app.lang or "de"
+
+    tr = lambda s: gettext(s, ui_lang())  # noqa: E731
 
     def dev_filter() -> dict:
         return app.get("dev") or {}
@@ -430,7 +435,10 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
         cfg_now = db.get_config(db_path)
         upd: dict[str, Any] = {}
         if stats:
-            upd.update({f"dev.stats.{k}": v for k, v in device_stats(db_path, cfg_now).items()})
+            st = device_stats(db_path, cfg_now)
+            upd.update({f"dev.stats.{k}": v for k, v in st.items()})
+            upd["dev.tone.offline"] = "danger" if st["offline"] else "neutral"  # coloured only while > 0
+            upd["dev.tone.duplicate"] = "warning" if st["duplicate"] else "neutral"
             upd["dev.stale_hours"] = stale_hours(cfg_now)
             upd["dev.vendors"] = [m["vendor"] for m in db.list_manufacturers(db_path=db_path)]
             upd["dev.tag_options"] = [{"value": "", "label": tr("Alle")}] + [
@@ -440,7 +448,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
 
     def load_detail(device_id: Any) -> bool:
         try:
-            det = device_detail(db_path, int(device_id), app.lang or "de")
+            det = device_detail(db_path, int(device_id), ui_lang())
         except (TypeError, ValueError):
             det = None
         if det is None:
@@ -459,15 +467,16 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
     # --- window ---
     @app.on("lang.de")
     def lang_de(data):
-        app.set_lang("de")
-        relabel()
+        relabel("de")
 
     @app.on("lang.en")
     def lang_en(data):
-        app.set_lang("en")
-        relabel()
+        relabel("en")
 
-    def relabel() -> None:  # row cells and detail texts are formatted in Python per language
+    def relabel(lang: str) -> None:  # row cells and detail texts are formatted in Python per language
+        app.set_lang(lang)
+        if app.user:
+            app.set("me.lang", lang)
         refresh_devices(stats=True)
         if app.get("det.id"):
             load_detail(app.get("det.id"))
@@ -540,7 +549,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
 
     @app.rows("devices")
     def dev_rows(offset, count, sort):
-        return device_rows(db_path, dev_filter(), offset, count, sort, app.lang or "de")
+        return device_rows(db_path, dev_filter(), offset, count, sort, ui_lang())
 
     # --- manufacturers ---
     @app.on("mf.search")

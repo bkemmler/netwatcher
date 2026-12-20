@@ -149,6 +149,8 @@ def test_handlers(vendors):
     h["mf.search"]({"value": "alp"})
     assert app._rows["manufacturers"](0, 10, None)[0] == 1
     assert app.get("dev.stats.all") == 4 and app.get("dev.vendors") == ["Alpha", "Beta", "Gamma"]
+    assert app.get("dev.tone.offline") == "danger"  # 4 offline devices in the fixture
+    assert app.get("dev.tone.duplicate") == ("warning" if app.get("dev.stats.duplicate") else "neutral")
 
     h["mf.open"]({"row_key": "Beta"})
     assert app.get("dev.vendor") == "Beta" and app.get("ui.tab") == 0
@@ -185,8 +187,13 @@ def test_handlers(vendors):
     assert tok and app.get("cfg.api_token_set") is True and tok not in json.dumps(app.state)
     assert tok in toasts[-1][0]
 
+    app._local.user = "admin"  # as uikit does while a handler of this user runs
     h["lang.en"]({})
-    assert app.lang == "en" and app.get("det.info")[0]["key"] == "IP (last)"
+    assert app.get("me.lang") == "en" and app.get("det.info")[0]["key"] == "IP (last)"
+    assert app.lang == "de"  # uikit switches only the caller's language
+    app._local.user = "eve"
+    assert app.get("me.lang") == "de"
+    app._local.user = None
 
     downloads = []
     app.download = lambda data, name, mime=None: downloads.append((data, name, mime))

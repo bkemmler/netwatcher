@@ -1,4 +1,4 @@
-# Netwatcher (v1.11.0)
+# Netwatcher (v1.12.0)
 
 Network device scanner for Proxmox LXC (Debian 13 / Trixie).
 Scans the local network every 5 minutes for new devices (`arp-scan`),
@@ -163,9 +163,10 @@ opnsense/arpwatch/cleanup run as the `netwatcher` user. Timers use
 
 - **Web UI**: `https://<lxc-ip>:5001/` (uikit, see below). Accept the self-signed certificate once in the browser.
 - Login with a user created by `add-user` or in *Configuration*; "Log out" in the toolbar
-- Language: DE/EN switch in the UI, stored in the `language` config (also used for Gotify/MQTT notifications)
+- Language: the `language` config is the start language (also used for Gotify/MQTT notifications); the DE/EN switch in the UI changes it for the logged-in user only, until the service restarts. Limit: the open device detail and the tag list are shared by all users and show the language of whoever switched or clicked last
+- Several users at once: saving reloads the device table and shows the toast only for the user who clicked; the stat tiles update for everybody, other users see new rows on their next click or filter
 - Devices: search (incl. CIDR like `10.0.0.0/24`)/filter/sort, show/hide columns, edit one device in the detail view (name/known/notes/tags)
-- Stat tiles act as single-select filters (All / Known / Unknown / Offline / New 24h / Duplicate IPs); Offline uses the configured `offline_threshold_hours`
+- Stat tiles act as single-select filters (All / Known / Unknown / Offline / New 24h / Duplicate IPs); Offline uses the configured `offline_threshold_hours`. Colours: Known green, Unknown yellow, New blue, Offline red and Duplicate IPs yellow only while their count is above 0, All neutral
 - Tags: free grouping (`iot`, `guest`, `infra`, …) with filter dropdown
 - Device detail: timeline chart (last 50 events), OS/services/HTTP/TLS/UPnP/SMB, OPNsense + external data, history
 - Export: "Export CSV" / "Export JSON" next to the filters save all devices of the current filter in the current sort order (`netwatcher-devices.csv`/`.json`)
@@ -188,12 +189,12 @@ configuration (incl. creating login users), the device export, the REST API and 
 (uikit `route` and `download`). Flask and gunicorn are gone since v1.11.0.
 
 **Prerequisite:** clone uikit into `.uikit` in the project folder (not committed, listed in
-`.gitignore`; do not modify it). Tested with commit `ac8d53a` (needs at least this one: secret
-inputs and cards):
+`.gitignore`; do not modify it). Tested with commit `f8aaf29` (needs at least this one: tile
+colours and per-user language):
 
 ```sh
 git clone https://github.com/bkemmler/uikit.git .uikit
-git -C .uikit checkout ac8d53a
+git -C .uikit checkout f8aaf29
 ```
 
 Clone it before copying the project to the server; `install.sh` copies `.uikit` along.

@@ -1,9 +1,15 @@
 # Framework gaps (uikit) found by NetWatcher
 
-uikit commit used: `ac8d53a` (gaps first reported against `29fd311`). Nothing here is rebuilt
+uikit commit used: `f8aaf29` (gaps first reported against `29fd311`). Nothing here is rebuilt
 inside NetWatcher; each gap lists the interim workaround.
 
-**Still open: G2, G6, G8, G16, G17.** None blocks anything; all are low or medium.
+**Still open: G2, G6, G8, G16.** None blocks anything; all are low or medium.
+
+Closed upstream in `560d81f` (R3.44) and used since v1.12.0: G17 (`variant` on `stat`; Offline and
+Duplicate IPs through `{dev.tone.*}`, coloured only while > 0). Also used from package E1
+(`da3d3cd`), no gap of ours: per-user `me.` state for the UI language (`me.lang`), because
+`set_lang` inside a handler now switches only the caller. Package E1 also sends `notify` and
+`refresh_rows` inside a handler to the caller only; accepted (see README).
 
 Closed upstream in `deb9fe6` (package C) and used: G15 (`title` on `column` makes a card; each
 configuration topic is one). Also used from package C, no gap of ours: `secret` inputs for all
@@ -28,7 +34,7 @@ native program ignores both, which does not matter for this web pilot.
 | # | Missing | Needed for | Urgency | Workaround for now |
 |---|---|---|---|---|
 | G1 | ~~Per-user login, logout and token revocation in the uikit process~~ | Access control on the LAN | closed | Used: uikit login option. |
-| G2 | Separate state per browser/user (state is shared by all tabs) | Two users filtering or selecting at the same time see each other's search, selection and tab. More relevant now that several named users can log in. | medium | Accept for a small admin team; keep shared paths few (search, selection). |
+| G2 | Separate state per browser/user (state is shared by all tabs) | Two users filtering or selecting at the same time see each other's search, selection and tab. More relevant now that several named users can log in. | medium | Accept for a small admin team; keep shared paths few (search, selection). Solvable now with uikit `me.` (R5.14, `da3d3cd`): move filter, search, columns, selection and `det.*` there; own step, not done yet. |
 | G3 | ~~TLS for the uikit server~~ | Passwords and data on the LAN | closed | Used: `tls=` with the certificate next to the DB. |
 | G4 | ~~Column chooser for tables~~ | Device list | closed | Used. |
 | G5 | ~~Cell colour / badges per cell~~ | Device list status and tags | closed | Used. |
@@ -43,4 +49,5 @@ native program ignores both, which does not matter for this web pilot.
 | G14 | ~~Own HTTP routes in the uikit server (plain GET/JSON beside the UI, with their own auth: none or a bearer token)~~ | REST API `/api/v1/*` (token, for scripts/monitoring) and unauthenticated `/healthz` | closed | Used since v1.11.0: `/api/v1/*` (token check in NetWatcher) and `/healthz` as `public` routes; Flask and gunicorn removed. |
 | G15 | ~~Group/card element: title plus visible frame or background around a set of fields (fieldset)~~ | Configuration view: separate the topics (scan, integrations, notifications, web & API, history, users) visually | closed | Used since `deb9fe6`: each topic is a `column` with `title` (card). |
 | G16 | Path placeholders in `route` (e.g. `/api/v1/devices/<id>`, handler gets the value) | REST-style device URLs as the old Flask API had (`/api/v1/devices/<id>`, `/api/v1/history/<id>`) | low | Query parameters: `/api/v1/device?id=N`, `/api/v1/history?device_id=N`. API clients had to change their URLs once. |
-| G17 | Colour for `stat` tiles: `variant` with the badge values (`neutral`, `primary`, `success`, `warning`, `danger`), a `{path}` allowed so the application decides (e.g. red only while the count is > 0). Border and number in that colour; an `active` tile gets a light background tint of its own colour instead of the fixed primary border. | Device statistic tiles as in the old UI: Known green, Unknown yellow, Offline red and Duplicate IPs yellow (both only when > 0), New blue (primary, uikit has no info colour), All neutral | low | Tiles stay grey; only the active one is marked. No own CSS. |
+| G17 | ~~Colour for `stat` tiles~~ | Tile colours as in the old UI | closed | Used since v1.12.0, see above. Original request: |
+| | Colour for `stat` tiles: `variant` with the badge values (`neutral`, `primary`, `success`, `warning`, `danger`), a `{path}` allowed so the application decides (e.g. red only while the count is > 0). Border and number in that colour; an `active` tile gets a light background tint of its own colour instead of the fixed primary border. | Device statistic tiles as in the old UI: Known green, Unknown yellow, Offline red and Duplicate IPs yellow (both only when > 0), New blue (primary, uikit has no info colour), All neutral | low | Tiles stay grey; only the active one is marked. No own CSS. |
