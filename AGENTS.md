@@ -6,10 +6,11 @@ Python-Paket `netwatcher/` mit drei Betriebsmodi über `python -m netwatcher <cm
 
 - `scan` — arp-Scan (schnelle Erkennung), getriggert durch `netwatcher-scan.timer` (5 Min)
 - `detail-scan` — nmap-OS/Service-Scan für alle bekannten Geräte, getriggert durch `netwatcher-detail.timer` (1 Std)
-- `serve` — Flask-Web-UI (dev-only); produktiv via gunicorn (`netwatcher-web.service`)
+- `ui` — Web-UI, REST-API `/api/v1/*` und `/healthz` in einem Prozess (`netwatcher-ui.service`, Port 5001)
 
-Web-UI ist die Flask-App in `netwatcher/web/app.py` mit Jinja2-Templates in
-`netwatcher/web/templates/`. Sie nutzt Bootstrap 5 via CDN (kein Build-Schritt).
+Web-UI läuft auf uikit (`.uikit`, nicht committet): Template `netwatcher/ui/netwatcher.ui.json`,
+Texte in `netwatcher/ui/i18n/`, Logik in `netwatcher/ui/app.py`. Lücken des Frameworks
+kommen in `FRAMEWORK-GAPS.md`, nicht ins Projekt.
 
 ## Wichtige Konventionen
 
@@ -29,12 +30,12 @@ Web-UI ist die Flask-App in `netwatcher/web/app.py` mit Jinja2-Templates in
 ## Testen
 
 ```sh
-.venv/bin/python -m pytest tests/ -v
+uv run pytest -q
 ```
 
 Tests sind vollständig offline: ARP-/nmap-Parser testen gegen Fixtures in
-`tests/fixtures/`, Gotify-Endpoint wird gemockt. Web-UI-Smoke-Test:
-`app.test_client()` verwenden.
+`tests/fixtures/`, Gotify-Endpoint wird gemockt. UI-Handler und HTTP-Routen:
+`tests/test_ui.py` (braucht `.uikit`).
 
 ## LXC/Proxmox-Gotcha
 
@@ -54,5 +55,4 @@ nicht an.
   bearbeiten mit Werten — Platzhalter-Form erhalten und via `sed` fillen.
 - **Neue Config-Werte** müssen in `db.DEFAULT_CONFIG` eingetragen werden,
   sonst ist der Wert in der Web-UI nicht sichtbar/editierbar.
-- **Frontend**: Bootstrap 5 via CDN. Keine lokalen JS/CSS-Builds.
-  Templates nicht mit Tailwind/React etc. mischen.
+- **Frontend**: nur uikit-Template (JSON) und i18n-Dateien, keine eigenen JS/CSS-Builds.

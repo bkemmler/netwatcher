@@ -5,11 +5,12 @@ Bestehende Funktionen (Abschnitt 1) gelten als implementiert und durch die vorha
 abgedeckt; sie werden hier nur als Bezug für die neue Oberfläche geführt.
 „✅ (Code)“ heißt: durch pytest/Smoke-Test geprüft, Sichtprüfung im Browser steht noch aus.
 
-## 1 Bestand (alte Oberfläche, Flask)
+## 1 Bestand (früher Flask)
 - 🔧 R1.1 ARP-Scan, Detail-Scan (nmap), Scan-Profile, OPNsense/arpwatch/LibreNMS/Greenbone, Gotify, MQTT per CLI und Timer.
-- 🔧 R1.2 REST-API `/api/v1/*` mit Token, `/healthz` ohne Anmeldung.
-- ✅ R1.3 ~~Web-UI (Flask, Bootstrap)~~ entfernt 2026-12-19 (Entscheidung des Nutzers): Flask liefert nur noch API und healthz, alle anderen Pfade 404 (Test `test_old_pages_are_gone`).
-- ✅ R1.4 ~~Keine Inline-Skripte in den Flask-Seiten~~ entfällt mit R1.3; Flask-CSP jetzt `default-src 'none'`.
+- ✅ R1.2 REST-API `/api/v1/*` mit Token (nur Header, Vergleich in konstanter Zeit), `/healthz` ohne Anmeldung. Seit v1.11.0 als uikit-Routen im UI-Prozess (Port 5001, HTTPS); Pfade `/api/v1/device?id=`, `/api/v1/history?device_id=` (Gap G16). Test `test_http_routes`, Smoke-Test.
+- ✅ R1.3 ~~Web-UI (Flask, Bootstrap)~~ entfernt 2026-12-19 (Entscheidung des Nutzers).
+- ✅ R1.4 ~~Keine Inline-Skripte in den Flask-Seiten~~ entfällt mit R1.3.
+- ✅ (Code) R1.5 Flask, gunicorn, `netwatcher-web.service`, `restart-web.sh`, `recover-web.sh` und Port 5000 entfernt (v1.11.0); `install.sh --update` entfernt den alten Dienst. pytest grün, auf dem Server nicht geprüft.
 
 ## 2 Umstellung auf uikit (Web-Pilot)
 - ✅ R2.1 uikit liegt geklont unter `.uikit` (nicht committet); genutzter Commit `5071b2f` steht im README (Check, pytest und Smoke-Test damit gelaufen); `.uikit/python` wird relativ zum Projektordner auf `sys.path` gesetzt. In `.uikit` wird nichts geändert.
@@ -18,14 +19,14 @@ abgedeckt; sie werden hier nur als Bezug für die neue Oberfläche geführt.
 - ✅ R2.4 Secrets (API-Token, Passwörter, Keys) kommen nie in den uikit-Zustand; Eingabefelder für Secrets bleiben leer, leer = behalten. Neues API-Token nur einmal als Toast. Tests `test_config_secrets_*`, `test_handlers`.
 - ✅ R2.5 Ansicht Hersteller: Tabelle mit Anzahl Geräte, Suche, Sortierung; Doppelklick filtert die Geräteliste nach Hersteller. Auf watcher.lan im Browser abgenommen (2026-12-19, damals noch mit Hinweis-Toast statt Filter).
 - ✅ (Code) R2.6 Ansicht Geräte: Statistik-Kacheln als Filter (Alle, Bekannt, Unbekannt, Offline, Neu 24h, doppelte IPs; zweiter Klick hebt auf; die Kachel des aktiven Filters ist markiert, ohne Filter „Alle“), Filter (Suche/CIDR, Hersteller mit Vorschlägen, Tag, Status), Spaltenwahl, seitenweise Tabelle mit Zeilen-Lieferant, Status- und Tag-Badges, Sortierung, Scan-Profil starten.
-- ⬜ R2.6a Export CSV/JSON in der Oberfläche: vorerst aufgegeben (2026-12-19), wartet auf uikit-Download (Gap G7). JSON bis dahin über die REST-API.
+- ✅ (Code) R2.6a Export CSV/JSON in der Oberfläche: Buttons in der Filterzeile, alle Geräte des aktuellen Filters in aktueller Sortierung über `app.download` (Gap G7 geschlossen). Test `test_handlers`, Smoke-Test Download.
 - ✅ (Code) R2.7 Ansicht Gerätedetail (Reiter erst sichtbar, wenn ein Gerät geöffnet ist): Stammdaten, Metadaten bearbeiten (Name, Notizen, bekannt, Tags, Hostname übernehmen), DNS/OPNsense/Extern/OS/Dienste/HTTP/TLS/UPnP/SMB, Verlaufsdiagramm (Stufenlinie), Verlaufstabelle.
 - ✅ (Code) R2.8 Ansicht Konfiguration: alle Felder und Aktionen der alten Seite (Gotify-Test, OPNsense-, Integrations- und MQTT-Sync, MQTT-Test, Token erzeugen, Verlauf bereinigen). Die Aktionen gegen echte Dienste sind nicht geprüft.
 - ✅ (Code) R2.9 Benutzer anlegen in der Konfigurationsansicht und per `netwatcher add-user` (uikit-Login), min. 12 Zeichen, Name kleingeschrieben, bestehender Benutzer wird nicht überschrieben; Passwort bleibt nicht im Zustand. Neuer Benutzer kann sich ohne Neustart anmelden.
 - ✅ (Code) R2.10 Jetzt scannen, Detail-Scan, Sprache DE/EN, Hell/Dunkel.
 - ✅ (Code) R2.11 Meldungen als Toast statt Flash.
 - 🔧 R2.12 Lücken des Frameworks stehen in `FRAMEWORK-GAPS.md`, nicht im Projekt nachgebaut.
-- ✅ R2.13 Alte Oberfläche entfernt (Entscheidung des Nutzers 2026-12-19); Flask bleibt nur für API und healthz, bis uikit G7 und G14 schließt.
+- ✅ R2.13 Alte Oberfläche entfernt (Entscheidung des Nutzers 2026-12-19); seit v1.11.0 auch Flask selbst (R1.5).
 - ✅ R2.14 Tests für Handler und Zeilen-Lieferanten (`tests/test_ui.py`); README (Englisch) mit Start, Voraussetzung `.uikit`, genutztem Commit.
 - 🔧 R2.16 Konfiguration nach Themen gegliedert (Scan, Integrationen, Benachrichtigungen, Web & API, Verlauf, Benutzer), großer Abstand je Thema, Speichern oben und unten, Benutzer getrennt mit Hinweis „sofort angelegt“. Buttons neben einem Feld (API-Token, Verlauf bereinigen, Benutzer anlegen) stehen in einer `row` mit `align: end` auf Höhe des Feldes und in natürlicher Breite. Rahmen je Thema fehlt im Framework (Gap G15). Browserprüfung offen.
 - 🔧 R2.15 systemd-Unit `scripts/netwatcher-ui.service`, von `install.sh` (auch `--update`) installiert und gestartet. Auf dem Server nicht geprüft.

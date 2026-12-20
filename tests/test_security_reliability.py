@@ -6,37 +6,6 @@ from unittest import mock
 from netwatcher import db
 
 
-def test_healthz_unauth(app):
-    with app.test_client() as c:
-        r = c.get("/healthz")
-        assert r.status_code == 200
-        assert r.get_json()["status"] == "ok"
-
-
-def test_api_auth_uniform_401(client, tmp_db):
-    db.set_config("api_enabled", "0", tmp_db)
-    r = client.get("/api/v1/devices")
-    assert r.status_code == 401
-    assert r.get_json() == {"error": "unauthorized"}
-
-
-def test_api_with_token(client, tmp_db):
-    db.set_config("api_enabled", "1", tmp_db)
-    db.set_config("api_token", "t" * 24, tmp_db)
-    db.upsert_device("aa:bb:cc:dd:ee:01", "10.0.0.1", "Alpha", "O", "2024-01-01T00:00:00", db_path=tmp_db)
-    r = client.get("/api/v1/devices", headers={"Authorization": "Bearer " + "t" * 24})
-    assert r.status_code == 200 and r.get_json()["total"] == 1
-    assert client.get("/api/v1/devices", headers={"X-API-Token": "wrong"}).status_code == 401
-    assert client.get("/api/v1/stats", headers={"X-API-Token": "t" * 24}).get_json()["total"] == 1
-
-
-def test_old_pages_are_gone(client):
-    # the web UI is the uikit process now; Flask serves API and /healthz only
-    for path in ("/", "/login", "/config", "/export", "/ui"):
-        r = client.get(path)
-        assert r.status_code == 404 and r.is_json
-
-
 def test_mqtt_persistent_single_connect(tmp_db):
     from netwatcher import mqtt
     db.set_config("mqtt_enabled", "1", tmp_db)

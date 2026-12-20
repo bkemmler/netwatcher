@@ -14,8 +14,7 @@
 #
 # Env-Vars können vorab gesetzt werden, um Defaults zu überschreiben;
 # andernfalls werden sie interaktiv abgefragt (jeweils mit Default in [ ]):
-#   NETWATCHER_USER, NETWATCHER_HOME, NETWATCHER_REPO, NETWATCHER_DB,
-#   WEB_BIND, WEB_PORT
+#   NETWATCHER_USER, NETWATCHER_HOME, NETWATCHER_REPO, NETWATCHER_DB
 #
 # Für non-interactive Runs alle Defaults (für CI/automatisierung):
 #   INTERACTIVE=0 bash scripts/install.sh
@@ -29,8 +28,6 @@ NETWATCHER_HOME="${NETWATCHER_HOME:-/opt/netwatcher}"
 NETWATCHER_REPO="${NETWATCHER_REPO:-$NETWATCHER_HOME/app}"
 NETWATCHER_DB="${NETWATCHER_DB:-$NETWATCHER_HOME/data/netwatcher.db}"
 NETWATCHER_DB_DIR="$(dirname "$NETWATCHER_DB")"
-WEB_BIND="${WEB_BIND:-0.0.0.0}"
-WEB_PORT="${WEB_PORT:-5000}"
 NETWATCHER_REMOTE_INTEGRATIONS="${NETWATCHER_REMOTE_INTEGRATIONS:-0}"
 # Pfad zum Repo-Checkout mit diesem installer (für sed-Templates):
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -89,6 +86,13 @@ ui_users_hint() {
   warn "  sudo -u $NETWATCHER_USER NETWATCHER_DB=$NETWATCHER_DB $NETWATCHER_REPO/.venv/bin/python -m netwatcher add-user NAME"
 }
 
+# Den früheren Flask/gunicorn-Dienst (Port 5000) entfernen: API und /healthz liefert jetzt die UI.
+# Läuft nach dem Kopieren der Units, weil ein rsync ohne --delete die alte Unit-Vorlage liegen lässt.
+drop_web_service() {
+  systemctl disable --now netwatcher-web.service 2>/dev/null || true
+  rm -f /etc/systemd/system/netwatcher-web.service
+}
+
 uninstall() {
   log "Stoppe systemd-Units …"
   systemctl disable --now netwatcher-web.service        2>/dev/null || true
@@ -115,15 +119,12 @@ uninstall() {
 
 [[ "${1:-}" == "--uninstall" ]] && uninstall
 
-# --update: nur Units + Web-Service neu starten (kein Admin, kein venv, kein apt)
+# --update: nur Units + Web-UI neu starten (kein Admin, kein apt)
 if [[ "${1:-}" == "--update" ]]; then
   require_root
-  log "Update-Modus: Units + Web-Service ..."
+  log "Update-Modus: Units + Web-UI ..."
   NETWATCHER_DB_DIR="$(dirname "$NETWATCHER_DB")"
   NW_BIN="$NETWATCHER_REPO/.venv/bin/python -m netwatcher"
-  GUNICORN_BIN="$NETWATCHER_REPO/.venv/bin/gunicorn"
-  SECRET="$(grep '^NETWATCHER_SECRET=' /etc/default/netwatcher 2>/dev/null | cut -d= -f2 || echo '')"
-  [[ -z "$SECRET" ]] && fatal "/etc/default/netwatcher fehlt oder kein Secret gesetzt."
   TMP_DIR="$(mktemp -d)"
   trap 'rm -rf "$TMP_DIR"' EXIT
   fill() {
@@ -134,10 +135,6 @@ if [[ "${1:-}" == "--update" ]]; then
       -e "s|__NETWATCHER_DB__|$NETWATCHER_DB|g" \
       -e "s|__NETWATCHER_DB_DIR__|$NETWATCHER_DB_DIR|g" \
       -e "s|__NETWATCHER_BIN__|$NW_BIN|g" \
-      -e "s|__GUNICORN_BIN__|$GUNICORN_BIN|g" \
-      -e "s|__NETWATCHER_SECRET__|$SECRET|g" \
-      -e "s|__WEB_BIND__|$WEB_BIND|g" \
-    -e "s|__WEB_PORT__|$WEB_PORT|g" \
       -e "s|__NETWATCHER_REMOTE_INTEGRATIONS__|$NETWATCHER_REMOTE_INTEGRATIONS|g" \
       "$src" > "$dst"
   }
@@ -177,6 +174,7 @@ if [[ "${1:-}" == "--update" ]]; then
   for f in "$REPO_ROOT"/scripts/netwatcher-*.timer; do
     install -m 0644 "$f" /etc/systemd/system/"$(basename "$f")"
   done
+  drop_web_service
   systemctl daemon-reload
   # Timer neu starten
   systemctl restart netwatcher-scan.timer
@@ -184,12 +182,10 @@ if [[ "${1:-}" == "--update" ]]; then
   systemctl restart netwatcher-history-cleanup.timer
   systemctl restart netwatcher-opnsense.timer
   systemctl restart netwatcher-arpwatch.timer
-  # Web-Service robust neu starten
-  bash "$REPO_ROOT/scripts/restart-web.sh"
   systemctl enable netwatcher-ui.service
   systemctl restart netwatcher-ui.service || warn "netwatcher-ui.service startete nicht (journalctl -u netwatcher-ui)."
   ui_users_hint
-  log "Update abgeschlossen. Web-UI: https://<host>:5001/ – Flask (Port $WEB_PORT) liefert nur noch API und /healthz."
+  log "Update abgeschlossen. Web-UI, REST-API und /healthz: https://<host>:5001/ (Port 5000 entfällt)."
   exit 0
 fi
 
@@ -202,8 +198,6 @@ ask "  System-User" "$NETWATCHER_USER";            NETWATCHER_USER="$REPLY"
 ask "  Home-Verzeichnis" "$NETWATCHER_HOME";       NETWATCHER_HOME="$REPLY"
 ask "  Repo/Pfad der App" "$NETWATCHER_REPO";      NETWATCHER_REPO="$REPLY"
 ask "  Pfad zur SQLite-DB" "$NETWATCHER_DB";        NETWATCHER_DB="$REPLY"
-ask "  Web-UI Bind-Host" "$WEB_BIND";              WEB_BIND="$REPLY"
-ask "  Web-UI Port" "$WEB_PORT";                   WEB_PORT="$REPLY"
 NETWATCHER_DB_DIR="$(dirname "$NETWATCHER_DB")"
 echo
 log "Zusammenfassung:"
@@ -211,7 +205,6 @@ printf "  User:    %s\n" "$NETWATCHER_USER"
 printf "  Home:    %s\n" "$NETWATCHER_HOME"
 printf "  App:     %s\n" "$NETWATCHER_REPO"
 printf "  DB:      %s\n" "$NETWATCHER_DB"
-printf "  Web:     %s:%s\n" "$WEB_BIND" "$WEB_PORT"
 echo
 if [[ "${INTERACTIVE:-1}" != "0" ]]; then
   read -rp "Fortfahren? [Y/n] " CONFIRM
@@ -262,24 +255,19 @@ sudo -u "$NETWATCHER_USER" bash -lc "
   cd '$NETWATCHER_REPO' && python3 -m venv .venv && .venv/bin/pip install --quiet --upgrade pip && .venv/bin/pip install --quiet --upgrade -r requirements.txt
 "
 
-# 5) Secret erzeugen (persistiert in /etc/default/netwatcher)
+# 5) Runtime-Defaults (DB-Pfad für die sudo-Aufrufe unten)
 DEFAULTS_FILE=/etc/default/netwatcher
 if [[ ! -f "$DEFAULTS_FILE" ]]; then
   log "Erzeuge Runtime-Default-File $DEFAULTS_FILE …"
-  SECRET="$(openssl rand -hex 32)"
-  cat > "$DEFAULTS_FILE" <<EOF
-NETWATCHER_DB=$NETWATCHER_DB
-NETWATCHER_SECRET=$SECRET
-EOF
+  printf 'NETWATCHER_DB=%s\n' "$NETWATCHER_DB" > "$DEFAULTS_FILE"
 else
-  warn "$DEFAULTS_FILE existiert – Secret wird wiederverwendet."
+  warn "$DEFAULTS_FILE existiert – wird wiederverwendet."
 fi
 # Immer (auch bei vorhandenem File) korrekte Permissions/Ownership setzen,
 # damit der System-User die Datei lesen kann (ältere Installer-Version hatte
 # chmod 600 gesetzt, was den sudo -u Aufruf blockierte).
 chmod 640 "$DEFAULTS_FILE"
 chown root:"$NETWATCHER_USER" "$DEFAULTS_FILE"
-SECRET="$(grep '^NETWATCHER_SECRET=' "$DEFAULTS_FILE" | cut -d= -f2)"
 
 # 6) DB initialisieren + Admin-User
 log "Initialisiere Datenbank …"
@@ -340,7 +328,6 @@ visudo -cf "$SUDOERS_FILE" >/dev/null
 # 8) systemd-Units aus Templates fillen
 log "Generiere systemd-Units …"
 NW_BIN="$NETWATCHER_REPO/.venv/bin/python -m netwatcher"
-GUNICORN_BIN="$NETWATCHER_REPO/.venv/bin/gunicorn"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -352,10 +339,6 @@ fill() {
     -e "s|__NETWATCHER_DB__|$NETWATCHER_DB|g" \
     -e "s|__NETWATCHER_DB_DIR__|$NETWATCHER_DB_DIR|g" \
     -e "s|__NETWATCHER_BIN__|$NW_BIN|g" \
-    -e "s|__GUNICORN_BIN__|$GUNICORN_BIN|g" \
-    -e "s|__NETWATCHER_SECRET__|$SECRET|g" \
-    -e "s|__WEB_BIND__|$WEB_BIND|g" \
-    -e "s|__WEB_PORT__|$WEB_PORT|g" \
     -e "s|__NETWATCHER_REMOTE_INTEGRATIONS__|$NETWATCHER_REMOTE_INTEGRATIONS|g" \
     "$src" > "$dst"
 }
@@ -369,8 +352,9 @@ install -m 0644 "$TMP_DIR"/netwatcher-*.service /etc/systemd/system/
 for f in "$REPO_ROOT"/scripts/netwatcher-*.timer; do
   install -m 0644 "$f" /etc/systemd/system/"$(basename "$f")"
 done
+drop_web_service
 
-# 9) Timer aktivieren + Web-Service robust (neu) starten
+# 9) Timer aktivieren + Web-UI (neu) starten
 log "Aktiviere Timer …"
 systemctl stop netwatcher-scan.timer 2>/dev/null || true
 systemctl stop netwatcher-detail.timer 2>/dev/null || true
@@ -389,12 +373,7 @@ systemctl start netwatcher-history-cleanup.timer
 systemctl start netwatcher-opnsense.timer
 systemctl start netwatcher-arpwatch.timer
 
-# Web-Service über das dedizierte Restart-Skript starten. Das killt einen
-# evtl. noch laufenden ALTEN gunicorn-Master hart (systemctl allein schafft
-# das nicht, wenn sich die Unit-Definition geändert hat) und verifiziert,
-# dass wirklich die NEUE Unit (gthread-Worker) aktiv ist.
-log "Starte Web-Service (robuster Restart) …"
-bash "$REPO_ROOT/scripts/restart-web.sh" || warn "Web-Service-Start meldete ein Problem (Details oben)."
+log "Starte Web-UI …"
 systemctl enable netwatcher-ui.service
 systemctl restart netwatcher-ui.service || warn "netwatcher-ui.service startete nicht (journalctl -u netwatcher-ui)."
 
@@ -412,13 +391,13 @@ IP=$(ip -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | head -n1
 : "${IP:=<lxc-ip>}"
 printf "\n${C_GREEN}========================================\n Netwatcher installiert\n========================================${C_OFF}\n\n"
 printf "  Web-UI:        https://%s:5001/ (selbstsigniertes Zertifikat)\n" "$IP"
-printf "  REST-API:      http://%s:%s/api/v1/ und /healthz\n" "$IP" "$WEB_PORT"
+printf "  REST-API:      https://%s:5001/api/v1/ und /healthz\n" "$IP"
 printf "  DB:            %s\n" "$NETWATCHER_DB"
 printf "  Benutzer:      %s\n" "$ADMIN_USER"
 printf "  Repo:          %s\n" "$NETWATCHER_REPO"
-printf "  Daemon:        systemctl status netwatcher-ui.service netwatcher-web.service\n"
+printf "  Daemon:        systemctl status netwatcher-ui.service\n"
 printf "  Timer:         systemctl list-timers 'netwatcher-*'\n\n"
-printf "  Logs:\n    journalctl -u netwatcher-web.service -f\n    journalctl -u netwatcher-scan.service -f\n\n"
+printf "  Logs:\n    journalctl -u netwatcher-ui.service -f\n    journalctl -u netwatcher-scan.service -f\n\n"
 printf "  Nächste Schritte:\n    - In der Web-UI unter Konfiguration den IP-Bereich + Gotify eintragen\n"
 printf "    - Falls Scans leer sind: im Proxmox CAP_NET_RAW für den Container erlauben (siehe README)\n\n"
 printf "  De-Installation:\n    bash %s/scripts/install.sh --uninstall\n" "$REPO_ROOT"

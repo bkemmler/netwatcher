@@ -1,15 +1,19 @@
-"""uikit front end of NetWatcher (the only web UI; Flask keeps the REST API and /healthz).
+"""uikit front end of NetWatcher: web UI, REST API /api/v1/* and /healthz in one process.
 
 Start: python -m netwatcher ui
 Login: uikit login option with the user file next to the DB; TLS if ui.crt and ui.key exist there.
 """
 from __future__ import annotations
 
+import csv
+import hmac
+import io
 import json
 import logging
 import os
 import secrets
 import signal
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -31,12 +35,12 @@ HISTORY_TYPES = {"arp": "ARP-Scan", "detail": "Detailscan", "profile:quick": "Sc
                  "profile:detail": "Detailscan", "profile:full": "Vollscan", "offline": "offline"}
 CHART_LEVEL = {"offline": 0, "arp": 1, "detail": 2}  # same mapping as the old device_detail.js
 
-# Config keys as in the Flask /config form; secrets never go into the UI state.
+# Config keys of the configuration tab; secrets never go into the UI state.
 TEXT_KEYS = [
     "scan_range", "scan_interface", "scan_interval_seconds", "detail_scan_interval_hours",
     "offline_threshold_hours", "history_retention_days",
     "mqtt_broker", "mqtt_port", "mqtt_username", "mqtt_topic_prefix", "mqtt_discovery_prefix",
-    "mqtt_client_id", "arpwatch_path", "gotify_url", "web_bind_host", "web_bind_port",
+    "mqtt_client_id", "arpwatch_path", "gotify_url",
     "date_format", "timezone", "opnsense_url", "opnsense_timeout", "opnsense_interval_hours",
 ]
 BOOL_KEYS = [
@@ -303,6 +307,105 @@ def spawn(db_path: str | None, *args: str) -> None:
                      stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)
 
 
+EXPORT_FIELDS = ["id", "mac", "ip_last", "hostname", "vendor", "oui", "first_seen", "last_seen",
+                 "name", "notes", "known", "os_info", "services", "last_detail_scan"]
+
+
+def export_devices(db_path: str | None, f: dict, sort: dict | None, fmt: str) -> tuple[str, str, str]:
+    """All devices of the current filter and sort -> (data, file name, MIME type), CSV or JSON."""
+    sort = sort or {}
+    items, _ = db.list_devices(**device_filter_args(f, db.get_config(db_path)),
+                               sort=sort.get("key") if sort.get("key") in DEV_SORT else "first_seen",
+                               sort_dir="asc" if sort.get("dir") == "asc" else "desc",
+                               page=1, page_size=10**9, db_path=db_path)
+    if fmt == "json":
+        return json.dumps(items, indent=2, ensure_ascii=False), "netwatcher-devices.json", "application/json"
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=EXPORT_FIELDS)
+    writer.writeheader()
+    for d in items:
+        writer.writerow({k: d.get(k, "") for k in EXPORT_FIELDS})
+    return out.getvalue(), "netwatcher-devices.csv", "text/csv"
+
+
+def _int(query: dict, key: str, default: int) -> int:
+    try:
+        return int(query.get(key, [default])[0])
+    except ValueError:
+        return default
+
+
+def register_http(app, db_path: str | None) -> None:
+    """/healthz and the REST API /api/v1/* as uikit routes. public=True: scripts have no login
+    cookie, the API checks its own token (header X-API-Token or Authorization: Bearer)."""
+    from .. import __version__
+
+    def t(msgid: str) -> str:
+        lang = db.get_config(db_path).get("language", "de")
+        return gettext(msgid, lang if lang in LANGS else "de")
+
+    @app.route("/healthz", public=True)
+    def healthz(req):
+        # unauthenticated liveness: no init_db side effect, short SELECT 1
+        try:
+            path = db.get_db_path(db_path)
+            if not path.exists():
+                return 503, {"status": "degraded", "db": "missing", "version": __version__}
+            conn = sqlite3.connect(str(path), timeout=2.0)
+            try:
+                conn.execute("SELECT 1").fetchone()
+            finally:
+                conn.close()
+            return 200, {"status": "ok", "db": "ok", "version": __version__}
+        except Exception as exc:
+            return 503, {"status": "error", "db": "error", "version": __version__, "error": str(exc)[:200]}
+
+    def api(func):
+        def handler(req):
+            cfg = db.get_config(db_path)
+            token = cfg.get("api_token", "") if cfg.get("api_enabled", "0") == "1" else ""
+            given = req.headers.get("X-API-Token") or ""
+            auth = req.headers.get("Authorization") or ""
+            if not given and auth.startswith("Bearer "):
+                given = auth[7:]
+            if not token or not given or not hmac.compare_digest(given.encode(), token.encode()):
+                return 401, {"error": t("unauthorized")}
+            return func(req.query)
+        return handler
+
+    @app.route("/api/v1/devices", public=True)
+    @api
+    def api_devices(q):
+        page, size = max(1, _int(q, "page", 1)), max(1, min(1000, _int(q, "page_size", 50)))
+        items, total = db.list_devices(
+            search=q.get("q", [""])[0].strip() or None, known_only={"1": True, "0": False}.get(q.get("known", [""])[0]),
+            vendor_filter=q.get("vendor", [""])[0].strip() or None, tag_filter=q.get("tag", [""])[0].strip() or None,
+            sort=q.get("sort", ["last_seen"])[0], sort_dir=q.get("dir", ["desc"])[0],
+            page=page, page_size=size, db_path=db_path)
+        return 200, {"total": total, "page": page, "page_size": size, "devices": items}
+
+    @app.route("/api/v1/device", public=True)  # ?id=N: uikit routes have no path placeholders (G16)
+    @api
+    def api_device(q):
+        dev = db.get_device(_int(q, "id", 0), db_path)
+        if not dev:
+            return 404, {"error": t("not found")}
+        dev["history"] = db.device_history(dev["id"], limit=5, db_path=db_path)
+        return 200, dev
+
+    @app.route("/api/v1/history", public=True)  # ?device_id=N&limit=M
+    @api
+    def api_history(q):
+        device_id = _int(q, "device_id", 0)
+        hist = db.device_history(device_id, limit=max(1, min(100, _int(q, "limit", 20))), db_path=db_path)
+        return 200, {"device_id": device_id, "history": hist}
+
+    @app.route("/api/v1/stats", public=True)
+    @api
+    def api_stats(q):
+        return 200, {"total": len(db.all_devices(db_path)), "manufacturers": db.list_manufacturers(db_path=db_path)}
+
+
 def build_app(db_path: str | None = None, host: str | None = None, port: int | None = None):
     load_uikit()
     from uikit import App
@@ -405,6 +508,14 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
     def dev_clear(data):
         app.update({"dev.search": "", "dev.vendor": "", "dev.tag": "", "dev.filter": ""})
         refresh_devices()
+
+    def export(fmt: str):
+        def handler(data):
+            app.download(*export_devices(db_path, dev_filter(), app.get("dev.sort"), fmt))
+        app.on(f"dev.export_{fmt}")(handler)
+
+    for fmt in ("csv", "json"):
+        export(fmt)
 
     @app.on("dev.open")
     def dev_open(data):
@@ -565,6 +676,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
         app.set("user.name", "")
         app.notify(f"{tr('Benutzer angelegt')} '{username}'", "success")
 
+    register_http(app, db_path)
     refresh_devices(stats=True)
     return app
 

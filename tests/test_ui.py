@@ -6,7 +6,7 @@ import stat
 
 import pytest
 
-from netwatcher import db
+from netwatcher import __version__, db
 from netwatcher.ui import app as ui
 
 
@@ -181,3 +181,49 @@ def test_handlers(vendors):
 
     h["lang.en"]({})
     assert app.lang == "en" and app.get("det.info")[0]["key"] == "IP (last)"
+
+    downloads = []
+    app.download = lambda data, name, mime=None: downloads.append((data, name, mime))
+    app.update({"dev.vendor": "Beta", "dev.filter": ""})
+    h["dev.export_csv"]({})
+    data, name, mime = downloads[-1]
+    assert name == "netwatcher-devices.csv" and mime == "text/csv"
+    assert data.splitlines()[0].startswith("id,mac,ip_last") and len(data.splitlines()) == 3
+    h["dev.export_json"]({})
+    assert [d["vendor"] for d in json.loads(downloads[-1][0])] == ["Beta", "Beta"]
+
+
+@needs_uikit
+def test_http_routes(vendors):
+    """/healthz and /api/v1/* over real HTTP: public, own token check, no login cookie needed."""
+    import urllib.error
+    import urllib.request
+
+    ui.add_user(vendors, "admin", "a" * 12)
+    app = ui.build_app(vendors, host="127.0.0.1", port=0)
+    app.start()
+    try:
+        def get(path, **headers):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(app.url + path.lstrip("/"), headers=headers)) as r:
+                    return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read())
+
+        assert get("/healthz") == (200, {"status": "ok", "db": "ok", "version": __version__})
+        assert get("/api/v1/devices") == (401, {"error": "unauthorized"})  # API disabled
+        db.set_config("api_enabled", "1", vendors)
+        db.set_config("api_token", "t" * 24, vendors)
+        assert get("/api/v1/devices", **{"X-API-Token": "wrong"})[0] == 401
+        assert get("/api/v1/devices", **{"X-API-Token": "t" * 24 + "x"})[0] == 401
+        ok = {"Authorization": "Bearer " + "t" * 24}
+        status, body = get("/api/v1/devices?vendor=Beta&page_size=1", **ok)
+        assert status == 200 and body["total"] == 2 and len(body["devices"]) == 1
+        status, body = get("/api/v1/device?id=2", **{"X-API-Token": "t" * 24})
+        assert status == 200 and body["mac"] == "aa:bb:cc:dd:ee:02" and "history" in body
+        assert get("/api/v1/device?id=999", **ok) == (404, {"error": "not found"})
+        assert get("/api/v1/device?id=x", **ok)[0] == 404
+        assert get("/api/v1/history?device_id=2&limit=x", **ok) == (200, {"device_id": 2, "history": []})
+        assert get("/api/v1/stats", **ok)[1]["total"] == 4
+    finally:
+        app.close()

@@ -79,7 +79,9 @@
                     { "value": "new", "label": "@dev.stat_new" },
                     { "value": "duplicate", "label": "@dev.stat_duplicate" }
                   ] },
-                  { "type": "button", "text": "@dev.clear", "on_click": "dev.clear" }
+                  { "type": "button", "text": "@dev.clear", "on_click": "dev.clear" },
+                  { "type": "button", "text": "@dev.export_csv", "tooltip": "@dev.export_hint", "on_click": "dev.export_csv" },
+                  { "type": "button", "text": "@dev.export_json", "tooltip": "@dev.export_hint", "on_click": "dev.export_json" }
                 ]
               },
               {
@@ -354,8 +356,6 @@
                   { "type": "text", "text": "@cfg.sec_web_api", "style": "heading" },
                   { "type": "text", "text": "@cfg.web", "style": "subheading" },
                   { "type": "grid", "columns": 3, "gap": "m", "children": [
-                    { "type": "input", "id": "cfg_web_bind_host", "label": "@cfg.bind_host", "value": "{cfg.web_bind_host}" },
-                    { "type": "input", "id": "cfg_web_bind_port", "label": "@cfg.port", "value": "{cfg.web_bind_port}" },
                     { "type": "input", "id": "cfg_timezone", "label": "@cfg.timezone", "value": "{cfg.timezone}" },
                     { "type": "select", "id": "cfg_date_format", "label": "@cfg.date_format", "value": "{cfg.date_format}", "options": [
                       { "value": "de", "label": "@cfg.date_de" },

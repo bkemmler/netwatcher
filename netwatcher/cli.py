@@ -106,19 +106,8 @@ def cmd_mqtt_sync(args: argparse.Namespace) -> None:
     print(f"MQTT published: {result.get('published',0)}/{result.get('total',0)} devices")
 
 
-def cmd_serve(args: argparse.Namespace) -> None:
-    """Run development server (use gunicorn in production)."""
-    from .web.app import create_app
-
-    app = create_app()
-    cfg = db.get_config(args.db)
-    host = args.host or cfg.get("web_bind_host", "0.0.0.0")
-    port = int(args.port or cfg.get("web_bind_port", "5000"))
-    app.run(host=host, port=port, debug=args.debug)
-
-
 def cmd_ui(args: argparse.Namespace) -> None:
-    """Run the uikit front end (pilot)."""
+    """Run the web UI with REST API and /healthz (uikit)."""
     from .ui.app import serve
 
     serve(args.db, args.host, args.port)
@@ -168,13 +157,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("mqtt-sync", help="Publish all devices to MQTT (Home Assistant)")
     sp.set_defaults(func=cmd_mqtt_sync)
 
-    sp = sub.add_parser("serve", help="Start Flask dev server (REST API and /healthz)")
-    sp.add_argument("--host", default=None)
-    sp.add_argument("--port", default=None)
-    sp.add_argument("--debug", action="store_true")
-    sp.set_defaults(func=cmd_serve)
-
-    sp = sub.add_parser("ui", help="Start the web UI (uikit, login with the users of add-user)")
+    sp = sub.add_parser("ui", help="Start the web UI, REST API and /healthz (uikit, login with the users of add-user)")
     sp.add_argument("--host", default=None)
     sp.add_argument("--port", default=None)
     sp.set_defaults(func=cmd_ui)
