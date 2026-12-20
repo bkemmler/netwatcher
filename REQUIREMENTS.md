@@ -12,7 +12,7 @@ abgedeckt; sie werden hier nur als Bezug für die neue Oberfläche geführt.
 - ✅ R1.4 ~~Keine Inline-Skripte in den Flask-Seiten~~ entfällt mit R1.3; Flask-CSP jetzt `default-src 'none'`.
 
 ## 2 Umstellung auf uikit (Web-Pilot)
-- ✅ R2.1 uikit liegt geklont unter `.uikit` (nicht committet); genutzter Commit `bc41a68` steht im README (Check, pytest und Smoke-Test damit gelaufen); `.uikit/python` wird relativ zum Projektordner auf `sys.path` gesetzt. In `.uikit` wird nichts geändert.
+- ✅ R2.1 uikit liegt geklont unter `.uikit` (nicht committet); genutzter Commit `5071b2f` steht im README (Check, pytest und Smoke-Test damit gelaufen); `.uikit/python` wird relativ zum Projektordner auf `sys.path` gesetzt. In `.uikit` wird nichts geändert.
 - ✅ R2.2 Neue Oberfläche als eigener Prozess `python -m netwatcher ui`: Template `netwatcher/ui/netwatcher.ui.json`, Texte `i18n/de.json` und `i18n/en.json`, Logik in Python. `uikit_check` ok, alle Textschlüssel in DE/EN vorhanden.
 - ✅ (Code) R2.3 Erreichbarkeit: uikit-Prozess im LAN mit **uikit-Login** (Benutzer in `ui-users.json` neben der DB, `0600`, scrypt) und **TLS** über `ui.crt`/`ui.key` neben der DB (selbstsigniert von `install.sh`). Ohne Benutzerdatei startet die UI nicht. Abmelden-Button, angemeldeter Name in der Kopfzeile. Bind-Adresse und Port konfigurierbar. Tests `test_add_user_*`, `test_tls_files_only_as_pair`, `test_serve_without_users_stops`, Smoke-Test Login/TLS/WebSocket. Alte bcrypt-Logins werden nicht übernommen.
 - ✅ R2.4 Secrets (API-Token, Passwörter, Keys) kommen nie in den uikit-Zustand; Eingabefelder für Secrets bleiben leer, leer = behalten. Neues API-Token nur einmal als Toast. Tests `test_config_secrets_*`, `test_handlers`.
