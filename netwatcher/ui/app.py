@@ -279,10 +279,9 @@ def device_detail(db_path: str | None, device_id: int, lang: str) -> dict[str, A
 
 
 def config_state(cfg: dict) -> dict[str, Any]:
-    """Config form state. Secret fields start empty: empty means keep (R2.4)."""
+    """Config form state without secrets: they are uikit secret inputs and come with cfg.save (R2.4)."""
     state: dict[str, Any] = {k: cfg.get(k, "") for k in TEXT_KEYS + REMOTE_TEXT_KEYS}
     state.update({k: cfg.get(k, "0") == "1" for k in BOOL_KEYS + REMOTE_BOOL_KEYS})
-    state.update({k: "" for k in SECRET_KEYS + REMOTE_SECRET_KEYS})
     state["api_token_set"] = bool(cfg.get("api_token"))
     return state
 
@@ -593,7 +592,9 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
     # --- config ---
     @app.on("cfg.save")
     def cfg_save(data):
-        save_config(db_path, app.get("cfg") or {})
+        sec = (data or {}).get("secrets") or {}  # secret input ids are cfg_<key>; empty keeps the stored value
+        save_config(db_path, {**(app.get("cfg") or {}),
+                              **{k: sec.get(f"cfg_{k}", "") for k in SECRET_KEYS + REMOTE_SECRET_KEYS}})
         app.update({f"cfg.{k}": v for k, v in config_state(db.get_config(db_path)).items()})
         app.notify(tr("Konfiguration gespeichert"), "success")
         refresh_devices(stats=True)  # offline threshold, time zone and date format change the device view
@@ -667,8 +668,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
     @app.on("user.add")
     def user_add(data):
         username = (app.get("user.name") or "").strip()
-        password = app.get("user.password") or ""
-        app.set("user.password", "")  # never keep a password in the shared state
+        password = ((data or {}).get("secrets") or {}).get("user_password") or ""  # secret input, never in the state
         msg = add_user(db_path, username, password)
         if msg:
             app.notify(tr(msg), "error")

@@ -77,7 +77,7 @@ def test_device_detail(tmp_db):
 def test_config_secrets_never_in_state_and_kept(tmp_db):
     db.set_config("gotify_token", "s3cret", tmp_db)
     state = ui.config_state(db.get_config(tmp_db))
-    assert state["gotify_token"] == "" and "s3cret" not in str(state)
+    assert "gotify_token" not in state and "s3cret" not in str(state)
     state["gotify_url"] = "http://g"
     ui.save_config(tmp_db, state)
     cfg = db.get_config(tmp_db)
@@ -166,17 +166,23 @@ def test_handlers(vendors):
     h["dev.open"]({"row_key": 999})
     assert toasts[-1][1] == "warning" and app.get("det.id") == 2
 
-    app.update({"user.name": "eve", "user.password": "short"})
-    h["user.add"]({})
-    assert app.get("user.password") == "" and toasts[-1][1] == "error"
-    app.update({"user.name": "eve", "user.password": "e" * 12})
-    h["user.add"]({})
+    app.set("user.name", "eve")
+    h["user.add"]({"secrets": {"user_password": "short"}})
+    assert toasts[-1][1] == "error"
+    h["user.add"]({"secrets": {"user_password": "e" * 12}})
     assert toasts[-1][1] == "success" and app.get("user.name") == ""
     assert app.login.login("eve", "e" * 12, "test")[0]  # the running login sees the new user
+    assert "e" * 12 not in json.dumps(app.state)
+
+    db.set_config("mqtt_password", "old", vendors)
+    h["cfg.save"]({"secrets": {"cfg_gotify_token": "g" * 10, "cfg_mqtt_password": ""}})
+    cfg = db.get_config(vendors)
+    assert cfg["gotify_token"] == "g" * 10 and cfg["mqtt_password"] == "old"  # empty secret keeps the value
+    assert "g" * 10 not in json.dumps(app.state)
 
     h["cfg.new_api_token"]({})
     tok = db.get_config(vendors)["api_token"]
-    assert tok and app.get("cfg.api_token") == "" and app.get("cfg.api_token_set") is True
+    assert tok and app.get("cfg.api_token_set") is True and tok not in json.dumps(app.state)
     assert tok in toasts[-1][0]
 
     h["lang.en"]({})

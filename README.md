@@ -188,11 +188,12 @@ configuration (incl. creating login users), the device export, the REST API and 
 (uikit `route` and `download`). Flask and gunicorn are gone since v1.11.0.
 
 **Prerequisite:** clone uikit into `.uikit` in the project folder (not committed, listed in
-`.gitignore`; do not modify it). Tested with commit `5071b2f`:
+`.gitignore`; do not modify it). Tested with commit `ac8d53a` (needs at least this one: secret
+inputs and cards):
 
 ```sh
 git clone https://github.com/bkemmler/uikit.git .uikit
-git -C .uikit checkout 5071b2f
+git -C .uikit checkout ac8d53a
 ```
 
 Clone it before copying the project to the server; `install.sh` copies `.uikit` along.
@@ -221,6 +222,11 @@ Without `ui-users.json` the UI refuses to start. Logins from the old Flask UI (b
 **TLS:** if `ui.crt` and `ui.key` exist next to the DB, the UI serves HTTPS (session cookie
 `Secure`). `install.sh` creates a self-signed pair (10 years); replace both files with your own
 certificate if you like and restart `netwatcher-ui`. Without the pair the UI falls back to HTTP.
+
+**Secrets in the configuration** (API token, passwords, keys) are uikit secret inputs: the typed
+text never enters the shared UI state and is sent only with a button click (*Save*, *Add user*).
+An empty field keeps the stored value. Clicking any other button in the window also clears
+typed secrets, so save right after typing them.
 
 | Config key | Default | Meaning |
 |---|---|---|

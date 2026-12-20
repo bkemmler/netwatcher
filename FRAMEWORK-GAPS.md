@@ -1,9 +1,14 @@
 # Framework gaps (uikit) found by NetWatcher
 
-uikit commit used: `5071b2f` (gaps first reported against `29fd311`). Nothing here is rebuilt
+uikit commit used: `ac8d53a` (gaps first reported against `29fd311`). Nothing here is rebuilt
 inside NetWatcher; each gap lists the interim workaround.
 
-**Still open: G2, G6, G8, G15, G16.** None blocks anything; all are low or medium.
+**Still open: G2, G6, G8, G16.** None blocks anything; all are low or medium.
+
+Closed upstream in `deb9fe6` (package C) and used: G15 (`title` on `column` makes a card; each
+configuration topic is one). Also used from package C, no gap of ours: `secret` inputs for all
+tokens, passwords and keys (typed text never enters the shared state; before, it sat there until
+*Save*).
 
 Closed upstream in `a626201` (package B) and used since v1.11.0: G7 (`download(data, name, mime)`,
 export CSV/JSON of the current filter) and G14 (`route(path, methods, public)`, REST API and
@@ -36,5 +41,5 @@ native program ignores both, which does not matter for this web pilot.
 | G12 | ~~Active/selected marker for `stat` tiles~~ | Show which statistic filter is active | closed | Used since `bc41a68`: `active` with `{path: dev.filter, eq: …}` per tile ("All" when no filter). |
 | G13 | ~~`visible`/`enabled` for a `tab`~~ | Hide the device detail tab while no device is open | closed | Used since `bc41a68`: detail tab `visible: {det.id}`; the hint text is gone. |
 | G14 | ~~Own HTTP routes in the uikit server (plain GET/JSON beside the UI, with their own auth: none or a bearer token)~~ | REST API `/api/v1/*` (token, for scripts/monitoring) and unauthenticated `/healthz` | closed | Used since v1.11.0: `/api/v1/*` (token check in NetWatcher) and `/healthz` as `public` routes; Flask and gunicorn removed. |
-| G15 | Group/card element: title plus visible frame or background around a set of fields (fieldset) | Configuration view: separate the topics (scan, integrations, notifications, web & API, history, users) visually | low | Each topic is a `column` with a `heading` text; topics are separated by `gap: "l"` only, no frame. |
+| G15 | ~~Group/card element: title plus visible frame or background around a set of fields (fieldset)~~ | Configuration view: separate the topics (scan, integrations, notifications, web & API, history, users) visually | closed | Used since `deb9fe6`: each topic is a `column` with `title` (card). |
 | G16 | Path placeholders in `route` (e.g. `/api/v1/devices/<id>`, handler gets the value) | REST-style device URLs as the old Flask API had (`/api/v1/devices/<id>`, `/api/v1/history/<id>`) | low | Query parameters: `/api/v1/device?id=N`, `/api/v1/history?device_id=N`. API clients had to change their URLs once. |

@@ -179,7 +179,7 @@ Timer nutzen `RandomizedDelaySec` gegen Boot-Kollisionen.
 
 Oberfläche auf Basis von [uikit](https://github.com/bkemmler/uikit) als eigener Prozess
 (`python -m netwatcher ui`, Dienst `netwatcher-ui.service`, Port `ui_bind_port` = 5001). Voraussetzung:
-uikit nach `.uikit` klonen (getestet mit Commit `5071b2f`, nicht committen, nichts darin ändern).
+uikit nach `.uikit` klonen (getestet mit Commit `ac8d53a`, mindestens dieser wegen Geheimfeldern und Karten; nicht committen, nichts darin ändern).
 Login über uikit, Benutzer in `ui-users.json` neben der DB (0600); ohne diese Datei startet die UI
 nicht. HTTPS, wenn `ui.crt`/`ui.key` neben der DB liegen (`install.sh` erzeugt ein selbstsigniertes
 Paar). Alte Flask-Logins (bcrypt) werden nicht übernommen, neu anlegen:
@@ -190,7 +190,14 @@ sudo -u netwatcher NETWATCHER_DB=/opt/netwatcher/data/netwatcher.db \
 ```
 
 Derselbe Prozess liefert Export, REST-API und `/healthz` (uikit `route` und `download`); Flask und
-gunicorn sind seit v1.11.0 entfernt. Details, Konfigurationsschlüssel und Prüfbefehl: Abschnitt „Web UI“ in `README.md`.
+gunicorn sind seit v1.11.0 entfernt.
+
+Geheimnisse in der Konfiguration (API-Token, Passwörter, Keys) sind uikit-Geheimfelder: Der
+getippte Text kommt nie in den gemeinsamen UI-Zustand und geht nur mit einem Klick (*Speichern*,
+*Benutzer anlegen*) an den Server. Leer lassen = gespeicherten Wert behalten. Jeder andere Klick
+im Fenster leert getippte Geheimnisse, also direkt danach speichern.
+
+Details, Konfigurationsschlüssel und Prüfbefehl: Abschnitt „Web UI“ in `README.md`.
 
 ## CLI-Kommandos
 

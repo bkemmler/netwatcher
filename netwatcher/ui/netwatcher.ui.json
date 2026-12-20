@@ -262,8 +262,7 @@
                       { "type": "text", "text": "@cfg.secret_hint", "style": "muted" }
                     ]
                   },
-                  { "type": "column", "gap": "s", "children": [
-                  { "type": "text", "text": "@cfg.sec_scan", "style": "heading" },
+                  { "type": "column", "title": "@cfg.sec_scan", "gap": "s", "children": [
                   { "type": "text", "text": "@cfg.arp", "style": "subheading" },
                   { "type": "grid", "columns": 3, "gap": "m", "children": [
                     { "type": "input", "id": "cfg_scan_range", "label": "@cfg.scan_range", "value": "{cfg.scan_range}" },
@@ -285,8 +284,7 @@
                   ] }
                   ] },
 
-                  { "type": "column", "gap": "s", "children": [
-                  { "type": "text", "text": "@cfg.sec_integrations", "style": "heading" },
+                  { "type": "column", "title": "@cfg.sec_integrations", "gap": "s", "children": [
                   { "type": "text", "text": "@cfg.opnsense", "style": "subheading" },
                   { "type": "grid", "columns": 3, "gap": "m", "children": [
                     { "type": "checkbox", "label": "@cfg.opnsense_enabled", "value": "{cfg.opnsense_enabled}" },
@@ -295,8 +293,8 @@
                     { "type": "input", "id": "cfg_opnsense_url", "label": "@cfg.api_url", "value": "{cfg.opnsense_url}" },
                     { "type": "input", "id": "cfg_opnsense_timeout", "label": "@cfg.timeout", "value": "{cfg.opnsense_timeout}" },
                     { "type": "input", "id": "cfg_opnsense_interval_hours", "label": "@cfg.interval_hours", "value": "{cfg.opnsense_interval_hours}" },
-                    { "type": "input", "id": "cfg_opnsense_api_key", "label": "@cfg.api_key", "value": "{cfg.opnsense_api_key}", "kind": "password", "placeholder": "@cfg.keep" },
-                    { "type": "input", "id": "cfg_opnsense_api_secret", "label": "@cfg.api_secret", "value": "{cfg.opnsense_api_secret}", "kind": "password", "placeholder": "@cfg.keep" }
+                    { "type": "input", "id": "cfg_opnsense_api_key", "label": "@cfg.api_key", "secret": true, "kind": "password", "placeholder": "@cfg.keep" },
+                    { "type": "input", "id": "cfg_opnsense_api_secret", "label": "@cfg.api_secret", "secret": true, "kind": "password", "placeholder": "@cfg.keep" }
                   ] },
 
                   { "type": "text", "text": "@cfg.external", "style": "subheading" },
@@ -308,26 +306,25 @@
                   { "type": "grid", "columns": 3, "gap": "m", "visible": "{ui.remote}", "children": [
                     { "type": "input", "id": "cfg_librenms_url", "label": "@cfg.librenms_url", "value": "{cfg.librenms_url}" },
                     { "type": "input", "id": "cfg_librenms_timeout", "label": "@cfg.timeout", "value": "{cfg.librenms_timeout}" },
-                    { "type": "input", "id": "cfg_librenms_token", "label": "@cfg.librenms_token", "value": "{cfg.librenms_token}", "kind": "password", "placeholder": "@cfg.keep" },
+                    { "type": "input", "id": "cfg_librenms_token", "label": "@cfg.librenms_token", "secret": true, "kind": "password", "placeholder": "@cfg.keep" },
                     { "type": "checkbox", "label": "@cfg.librenms_enabled", "value": "{cfg.librenms_enabled}" },
                     { "type": "checkbox", "label": "@cfg.librenms_verify_tls", "value": "{cfg.librenms_verify_tls}" },
                     { "type": "text", "text": "" },
                     { "type": "input", "id": "cfg_greenbone_report_url", "label": "@cfg.greenbone_report_url", "value": "{cfg.greenbone_report_url}" },
                     { "type": "input", "id": "cfg_greenbone_timeout", "label": "@cfg.timeout", "value": "{cfg.greenbone_timeout}" },
                     { "type": "input", "id": "cfg_greenbone_username", "label": "@cfg.user", "value": "{cfg.greenbone_username}" },
-                    { "type": "input", "id": "cfg_greenbone_password", "label": "@cfg.password", "value": "{cfg.greenbone_password}", "kind": "password", "placeholder": "@cfg.keep" },
+                    { "type": "input", "id": "cfg_greenbone_password", "label": "@cfg.password", "secret": true, "kind": "password", "placeholder": "@cfg.keep" },
                     { "type": "checkbox", "label": "@cfg.greenbone_enabled", "value": "{cfg.greenbone_enabled}" },
                     { "type": "checkbox", "label": "@cfg.greenbone_verify_tls", "value": "{cfg.greenbone_verify_tls}" },
                     { "type": "button", "text": "@cfg.integrations_sync", "on_click": "cfg.integrations_sync" }
                   ] }
                   ] },
 
-                  { "type": "column", "gap": "s", "children": [
-                  { "type": "text", "text": "@cfg.sec_notify", "style": "heading" },
+                  { "type": "column", "title": "@cfg.sec_notify", "gap": "s", "children": [
                   { "type": "text", "text": "@cfg.gotify", "style": "subheading" },
                   { "type": "grid", "columns": 3, "gap": "m", "children": [
                     { "type": "input", "id": "cfg_gotify_url", "label": "@cfg.gotify_url", "value": "{cfg.gotify_url}" },
-                    { "type": "input", "id": "cfg_gotify_token", "label": "@cfg.gotify_token", "value": "{cfg.gotify_token}", "kind": "password", "placeholder": "@cfg.keep" },
+                    { "type": "input", "id": "cfg_gotify_token", "label": "@cfg.gotify_token", "secret": true, "kind": "password", "placeholder": "@cfg.keep" },
                     { "type": "input", "id": "cfg_offline_threshold_hours", "label": "@cfg.offline_threshold_hours", "value": "{cfg.offline_threshold_hours}" },
                     { "type": "checkbox", "label": "@cfg.notify_on_new", "value": "{cfg.notify_on_new}" },
                     { "type": "checkbox", "label": "@cfg.notify_on_offline", "value": "{cfg.notify_on_offline}" },
@@ -342,7 +339,7 @@
                     { "type": "input", "id": "cfg_mqtt_port", "label": "@cfg.port", "value": "{cfg.mqtt_port}" },
                     { "type": "input", "id": "cfg_mqtt_client_id", "label": "@cfg.mqtt_client_id", "value": "{cfg.mqtt_client_id}" },
                     { "type": "input", "id": "cfg_mqtt_username", "label": "@cfg.mqtt_username", "value": "{cfg.mqtt_username}" },
-                    { "type": "input", "id": "cfg_mqtt_password", "label": "@cfg.password", "value": "{cfg.mqtt_password}", "kind": "password", "placeholder": "@cfg.keep" },
+                    { "type": "input", "id": "cfg_mqtt_password", "label": "@cfg.password", "secret": true, "kind": "password", "placeholder": "@cfg.keep" },
                     { "type": "input", "id": "cfg_mqtt_topic_prefix", "label": "@cfg.mqtt_topic_prefix", "value": "{cfg.mqtt_topic_prefix}" },
                     { "type": "input", "id": "cfg_mqtt_discovery_prefix", "label": "@cfg.mqtt_discovery_prefix", "value": "{cfg.mqtt_discovery_prefix}", "placeholder": "@cfg.mqtt_discovery_hint" },
                     { "type": "row", "gap": "s", "children": [
@@ -352,8 +349,7 @@
                   ] }
                   ] },
 
-                  { "type": "column", "gap": "s", "children": [
-                  { "type": "text", "text": "@cfg.sec_web_api", "style": "heading" },
+                  { "type": "column", "title": "@cfg.sec_web_api", "gap": "s", "children": [
                   { "type": "text", "text": "@cfg.web", "style": "subheading" },
                   { "type": "grid", "columns": 3, "gap": "m", "children": [
                     { "type": "input", "id": "cfg_timezone", "label": "@cfg.timezone", "value": "{cfg.timezone}" },
@@ -366,14 +362,13 @@
                   { "type": "text", "text": "@cfg.api", "style": "subheading" },
                   { "type": "checkbox", "label": "@cfg.api_enabled", "value": "{cfg.api_enabled}" },
                   { "type": "row", "align": "end", "gap": "m", "children": [
-                    { "type": "input", "id": "cfg_api_token", "label": "@cfg.api_token", "value": "{cfg.api_token}", "kind": "password", "placeholder": "@cfg.keep", "grow": 1 },
+                    { "type": "input", "id": "cfg_api_token", "label": "@cfg.api_token", "secret": true, "kind": "password", "placeholder": "@cfg.keep", "grow": 1 },
                     { "type": "button", "text": "@cfg.new_api_token", "on_click": "cfg.new_api_token" }
                   ] },
                   { "type": "text", "text": "@cfg.api_token_set", "style": "muted", "visible": "{cfg.api_token_set}" }
                   ] },
 
-                  { "type": "column", "gap": "s", "children": [
-                  { "type": "text", "text": "@cfg.history", "style": "heading" },
+                  { "type": "column", "title": "@cfg.history", "gap": "s", "children": [
                   { "type": "row", "align": "end", "gap": "m", "children": [
                     { "type": "input", "id": "cfg_history_retention_days", "label": "@cfg.retention", "value": "{cfg.history_retention_days}", "grow": 1 },
                     { "type": "button", "text": "@cfg.cleanup_now", "on_click": "cfg.cleanup_history" }
@@ -385,12 +380,11 @@
                     { "type": "button", "text": "@btn.save", "variant": "primary", "on_click": "cfg.save" }
                   ] },
 
-                  { "type": "column", "gap": "s", "children": [
-                  { "type": "text", "text": "@cfg.users", "style": "heading" },
+                  { "type": "column", "title": "@cfg.users", "gap": "s", "children": [
                   { "type": "text", "text": "@cfg.users_hint", "style": "muted" },
                   { "type": "row", "align": "end", "gap": "m", "children": [
                     { "type": "input", "id": "user_name", "label": "@cfg.username", "value": "{user.name}", "grow": 1 },
-                    { "type": "input", "id": "user_password", "label": "@cfg.password", "value": "{user.password}", "kind": "password", "min_length": 12, "message": "@cfg.password_short", "grow": 1 },
+                    { "type": "input", "id": "user_password", "label": "@cfg.password", "secret": true, "kind": "password", "min_length": 12, "message": "@cfg.password_short", "grow": 1 },
                     { "type": "button", "text": "@cfg.user_add", "on_click": "user.add" }
                   ] }
                   ] }
