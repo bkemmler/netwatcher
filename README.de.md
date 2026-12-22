@@ -1,4 +1,4 @@
-# Netwatcher (v1.13.0)
+# Netwatcher (v1.14.0)
 
 Netzwerk-Geräte-Scanner für den Einsatz in einem Proxmox-LXC (Debian 13 / Trixie).
 Scanned alle 5 Minuten das lokale Netzwerk nach neuen Geräten (`arp-scan`),
@@ -158,17 +158,17 @@ Timer nutzen `RandomizedDelaySec` gegen Boot-Kollisionen.
 
 - **Web-UI**: `https://<lxc-ip>:5001/` (uikit, siehe unten). Selbstsigniertes Zertifikat einmal im Browser bestätigen.
 - Login mit Benutzer aus `add-user` oder *Konfiguration*; „Abmelden“ in der Werkzeugleiste
-- Sprache: Die `language`-Config ist die Startsprache (gilt auch für Gotify/MQTT-Meldungen); der Wechsel DE/EN in der Oberfläche gilt nur für den angemeldeten Nutzer, bis der Dienst neu startet. Grenze: Nur der Eintrag „Alle“ im Tag-Filter bleibt in der Startsprache
-- Mehrere Nutzer gleichzeitig: Suche, Filter, Sortierung, Spalten, offener Tab und Geräte-Detail gelten je Nutzer (nicht gespeichert; nach einem Neustart des Dienstes wieder Standard). Speichern lädt die Gerätetabelle und zeigt die Meldung nur beim Auslöser; die Kacheln aktualisieren sich bei allen, neue Zeilen sehen andere beim nächsten Klick oder Filter. Hat ein anderer Nutzer dasselbe Gerät im Detail offen, sieht er die alten Werte bis zum erneuten Öffnen
+- Sprache: Die `language`-Config ist die Startsprache (gilt auch für Gotify/MQTT-Meldungen); der Wechsel DE/EN in der Oberfläche gilt nur für den angemeldeten Nutzer und bleibt gemerkt. Grenze: Nur der Eintrag „Alle“ im Tag-Filter bleibt in der Startsprache
+- Mehrere Nutzer gleichzeitig: Suche, Filter, Sortierung, Spalten, offener Tab und Geräte-Detail gelten je Nutzer. Spaltenbreiten, Sortierung, ausgeblendete Spalten und Sprache überstehen einen Neustart (`ui-view.json` neben der DB); Suche, Filter und geöffnetes Gerät nicht. *Ansicht → Ansicht zurücksetzen* stellt Spalten, Breiten und Sortierung auf Standard, die Sprache bleibt. Speichern lädt die Gerätetabelle und zeigt die Meldung nur beim Auslöser; die Kacheln aktualisieren sich bei allen, neue Zeilen sehen andere beim nächsten Klick oder Filter. Hat ein anderer Nutzer dasselbe Gerät im Detail offen, sieht er die alten Werte bis zum erneuten Öffnen
 - Kachelfarben: Bekannt grün, Unbekannt gelb, Neu blau, Offline rot und Doppelte IPs gelb nur bei Anzahl > 0, Alle neutral
-- Geräte: Suche (inkl. CIDR wie `10.0.0.0/24`)/Filtern/Sortieren, Spalten ein-/ausblenden, ein Gerät in der Detailansicht bearbeiten (Name/bekannt/Notizen/Tags)
+- Geräte: Suche (inkl. CIDR wie `10.0.0.0/24`)/Filtern/Sortieren, Spalten ein-/ausblenden. Name, Notizen und „Bekannt“ direkt in der Liste ändern (sofort gespeichert), Tags in der Detailansicht. Klick auf die IPv4-Adresse oder Doppelklick auf die Zeile öffnet das Detail
 - Statistik-Kacheln als Single-Select-Filter (Alle / Bekannt / Unbekannt / Offline / Neu 24h / Doppelte IPs); Offline nutzt `offline_threshold_hours`
 - Tags: freie Gruppierung (`iot`, `gast`, `infra`, …) mit Filter-Dropdown
 - Gerätedetail: Timeline-Chart (letzte 50 Events), OS/Dienste/HTTP/TLS/UPnP/SMB, OPNsense- + externe Daten, Verlauf
-- Export: „Export CSV“ / „Export JSON“ neben den Filtern speichern alle Geräte des aktuellen Filters in der aktuellen Sortierung (`netwatcher-devices.csv`/`.json`)
+- Export: „Export CSV“ / „Export JSON“ neben den Filtern speichern alle Geräte des aktuellen Filters in der aktuellen Sortierung (`netwatcher-devices.csv`/`.json`). In der CSV bekommen Werte, die mit `=`, `+`, `-` oder `@` beginnen, ein `'` vorangestellt, damit Tabellenprogramme sie nicht als Formel ausführen; JSON bleibt unverändert
 - Konfiguration: IP-Bereiche (Komma-getrennt für VLANs), Interface, Scan-Intervall, Detail-Scan-Intervall, Offline-Schwelle, Port-Change-Alerts, Gotify, OPNsense (URL/Key/Secret + Intervall in Stunden), MQTT, REST-API-Token, Verlaufs-Retention (Tage), Datumsformat (auto aus Sprache), Zeitzone
 - Secrets (API/Token/Passwort-Felder) sind maskiert: leer = bisherigen Wert behalten
-- Buttons „Jetzt scannen" / „Detail-Scan" triggern manuelle Scans (POST)
+- Buttons „Scan jetzt“ / „Detail-Scan“ / „Profil-Scan starten“ starten einen Scan von Hand. Eine Zeile unter der Werkzeugleiste zeigt allen Nutzern Fortschritt, Ergebnis oder Fehler. Ein Scan aus der Oberfläche zur Zeit; Geräte-Scans sind abbrechbar (wirkt nach dem laufenden Gerät), der ARP-Scan nicht. Timer-Scans laufen unabhängig und erscheinen dort nicht. Scans aus der Oberfläche laufen im Dienst `netwatcher-ui.service`: Ein Neustart bricht sie ab
 - Scan-Profile: Schnellscan (Top-20-Ports), Detailscan (OS + Dienste) und Vollscan (alle TCP-Ports) über die Geräteliste
 - OPNsense-Dnsmasq-Integration: statische DHCP-Hosts und aktive Leases über die API auslesen, IPv4/IPv6 zusammenführen und per MAC abgleichen (gedrosselt, `--force` umgeht)
 - arpwatch: lokale Datei (Default `/var/lib/arpwatch/arp.dat`, pro Interface z.B. `eth0.dat` möglich), Abgleich per MAC
@@ -181,7 +181,7 @@ Timer nutzen `RandomizedDelaySec` gegen Boot-Kollisionen.
 
 Oberfläche auf Basis von [uikit](https://github.com/bkemmler/uikit) als eigener Prozess
 (`python -m netwatcher ui`, Dienst `netwatcher-ui.service`, Port `ui_bind_port` = 5001). Voraussetzung:
-uikit nach `.uikit` klonen (getestet mit Commit `f8aaf29`, mindestens dieser wegen Kachelfarben und Sprache je Nutzer; nicht committen, nichts darin ändern).
+uikit nach `.uikit` klonen (getestet mit Commit `0aa22df`, älteren fehlen Scan-Fortschritt, Bearbeiten in der Liste oder die gemerkte Ansicht; nicht committen, nichts darin ändern).
 Login über uikit, Benutzer in `ui-users.json` neben der DB (0600); ohne diese Datei startet die UI
 nicht. HTTPS, wenn `ui.crt`/`ui.key` neben der DB liegen (`install.sh` erzeugt ein selbstsigniertes
 Paar). Alte Flask-Logins (bcrypt) werden nicht übernommen, neu anlegen:

@@ -5,6 +5,7 @@ Login: uikit login option with the user file next to the DB; TLS if ui.crt and u
 """
 from __future__ import annotations
 
+import copy
 import csv
 import hmac
 import io
@@ -178,7 +179,7 @@ def device_rows(
         rows.append({
             "id": d["id"], "ip_last": d.get("ip_last") or "", "ipv6": format_ips(d.get("opnsense_ipv6")),
             "mac": d.get("mac") or "", "hostname": d.get("hostname") or "", "vendor": d.get("vendor") or "",
-            "name": d.get("name") or "", "status": status, "tags": d.get("tags") or [],
+            "name": d.get("name") or "", "known": bool(d.get("known")), "status": status, "tags": d.get("tags") or [],
             "notes": d.get("notes") or "",
             "first_seen": fmt_date(d.get("first_seen"), cfg, lang),
             "last_seen": fmt_date(d.get("last_seen"), cfg, lang),
@@ -298,7 +299,7 @@ def save_config(db_path: str | None, form: dict) -> None:
 
 
 def spawn(db_path: str | None, *args: str) -> None:
-    """Start `python -m netwatcher <args>` detached, like the Flask scan routes."""
+    """Start `python -m netwatcher <args>` detached."""
     env = os.environ.copy()
     env["NETWATCHER_DB"] = str(db.get_db_path(db_path))
     env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -308,6 +309,11 @@ def spawn(db_path: str | None, *args: str) -> None:
 
 EXPORT_FIELDS = ["id", "mac", "ip_last", "hostname", "vendor", "oui", "first_seen", "last_seen",
                  "name", "notes", "known", "os_info", "services", "last_detail_scan"]
+
+
+def _csv_safe(value: Any) -> Any:
+    """Host names come from the network: a leading ' keeps spreadsheets from running them as a formula."""
+    return f"'{value}" if isinstance(value, str) and value.startswith(("=", "+", "-", "@")) else value
 
 
 def export_devices(db_path: str | None, f: dict, sort: dict | None, fmt: str) -> tuple[str, str, str]:
@@ -323,7 +329,7 @@ def export_devices(db_path: str | None, f: dict, sort: dict | None, fmt: str) ->
     writer = csv.DictWriter(out, fieldnames=EXPORT_FIELDS)
     writer.writeheader()
     for d in items:
-        writer.writerow({k: d.get(k, "") for k in EXPORT_FIELDS})
+        writer.writerow({k: _csv_safe(d.get(k, "")) for k in EXPORT_FIELDS})
     return out.getvalue(), "netwatcher-devices.csv", "text/csv"
 
 
@@ -415,16 +421,22 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
     state = json.loads((HERE / "state.json").read_text(encoding="utf-8"))
     state["cfg"] = config_state(cfg)
     state["ui"]["remote"] = remote_enabled()
-    state["me"]["lang"] = lang  # start value of every user's language
+    state["me"]["view"]["lang"] = lang  # start value of every user's language
     app = App(
         HERE / "netwatcher.ui.json", state=state, mode="dark", lang=lang,
         host=host or cfg.get("ui_bind_host", "0.0.0.0"),
         port=int(port or cfg.get("ui_bind_port", "5001")),
         users=users_path(db_path), tls=tls_files(db_path),  # login option: no access token
     )
+    # column widths, sorting, shown columns and language per user; survives a restart.
+    # shortcut: a stored view replaces all of me.view, so a column added to cols later stays hidden
+    # for these users until they tick it or reset the view; merge the defaults on connect if that hurts
+    app.keep("me.view", users_path(db_path).with_name("ui-view.json"))
+    shown_lang: dict[str, str] = {}  # per user: what app.set_lang was last called with
+
     def ui_lang() -> str:
         """Language of the user who caused the call (uikit set_lang is per user); app.lang outside."""
-        return (app.get("me.lang") if app.user else None) or app.lang or "de"
+        return (app.get("me.view.lang") if app.user else None) or app.lang or "de"
 
     tr = lambda s: gettext(s, ui_lang())  # noqa: E731
 
@@ -477,10 +489,24 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
     def relabel(lang: str) -> None:  # row cells and detail texts are formatted in Python per language
         app.set_lang(lang)
         if app.user:
-            app.set("me.lang", lang)
+            shown_lang[app.user] = lang
+            app.set("me.view.lang", lang)
         refresh_devices(stats=True)
         if app.get("me.det.id"):
             load_detail(app.get("me.det.id"))
+
+    @app.on("uikit.connect")
+    def connect(data):  # uikit keeps the language of set_lang only until the restart
+        lang = app.get("me.view.lang")
+        if lang in LANGS and lang != shown_lang.get(app.user, app.lang):
+            shown_lang[app.user] = lang
+            app.set_lang(lang)
+
+    @app.on("view.reset")
+    def view_reset(data):  # columns, widths, sorting; the language stays
+        app.update({"me.view": {**copy.deepcopy(state["me"]["view"]), "lang": ui_lang()}, "me.dev.sort": None})
+        app.refresh_rows("devices")
+        app.refresh_rows("manufacturers")
 
     @app.on("mode.light")
     def mode_light(data):
@@ -531,13 +557,67 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
         if load_detail((data or {}).get("row_key")):
             app.set("me.ui.tab", 2)
 
+    @app.on("dev.edit")
+    def dev_edit(data):  # one changed cell; the table shows the old value until the rows are reloaded
+        key, value = (data or {}).get("key"), (data or {}).get("value")
+        if key not in ("name", "notes", "known") or not isinstance(value, bool if key == "known" else str):
+            return
+        try:
+            dev = db.get_device(int(data.get("row_key")), db_path)
+        except (TypeError, ValueError):
+            dev = None
+        if dev is None:
+            app.notify(tr("Gerät nicht gefunden"), "warning")
+        else:
+            new = {**dev, key: int(value) if key == "known" else value or None}
+            db.update_device_meta(dev["id"], new["name"], new["notes"], new["known"], db_path)
+            if app.get("me.det.id") == dev["id"]:  # only this field: the form may hold unsaved input
+                det = device_detail(db_path, dev["id"], ui_lang())
+                app.update({f"me.det.{k}": det[k] for k in (key, "title")})
+        refresh_devices(stats=key == "known")
+
+    # --- scans: one at a time, the state below scan is shared, so everybody sees it ---
+    def start_scan(kind: str, scan) -> None:
+        """scan(stop_before) -> summary of the scanner; kind: arp or dev."""
+        def work(run):
+            app.update({"scan.msg": f"{kind}_running", "scan.error": ""})
+
+            def stop_before(done: int, total: int, ip: str) -> bool:
+                run.progress(100 * done / total, f"{done + 1} / {total} · {ip}")
+                return run.cancelled
+
+            try:
+                res = scan(stop_before)
+            except Exception as exc:
+                app.update({"scan.msg": "failed", "scan.error": str(exc)[:300]})
+                raise  # uikit logs it
+            if res.get("skipped"):
+                msg = "disabled"
+            elif kind == "arp":
+                msg = "arp_done"
+            elif run.cancelled:
+                msg = "cancelled"
+            else:
+                msg = "dev_done" if res["scanned"] else "none_due"
+            app.update({"scan.msg": msg, **{f"scan.{k}": res.get(k, 0) for k in ("total", "new", "scanned", "updated")},
+                        # one of several ranges failed: the others still count
+                        "scan.error": "; ".join(f"{r}: {e}" for r, e in (res.get("range_errors") or {}).items())})
+            refresh_devices(stats=True)
+
+        if not app.start_run("scan", work):
+            app.notify(tr("Es läuft schon ein Scan"), "warning")
+
     @app.on("scan.arp")
     def scan_arp(data):
-        start(("scan",), tr("Scan im Hintergrund gestartet — in ~1 Minute aktualisieren"), tr("Scan-Start fehlgeschlagen:"))
+        start_scan("arp", lambda stop_before: scanner.run_scan(db_path))
 
     @app.on("scan.detail")
     def scan_detail(data):
-        start(("detail-scan",), tr("Detail-Scan im Hintergrund gestartet"), tr("Detail-Scan-Start fehlgeschlagen:"))
+        start_scan("dev", lambda stop_before: scanner.run_detail_scan_for_all(db_path, stop_before))
+
+    @app.on("scan.cancel")
+    def scan_cancel(data):
+        app.cancel_run("scan")
 
     @app.on("scan.profile")
     def scan_profile(data):
@@ -545,8 +625,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
         if profile not in scanner.SCAN_PROFILES:
             app.notify(tr("Unbekanntes Scan-Profil"), "error")
             return
-        start(("profile-scan", "--profile", profile),
-              f"{tr(scanner.SCAN_PROFILES[profile])} {tr('im Hintergrund gestartet')}", tr("Scan-Start fehlgeschlagen:"))
+        start_scan("dev", lambda stop_before: scanner.run_profile_scan(profile, None, db_path, stop_before))
 
     @app.rows("devices")
     def dev_rows(offset, count, sort):

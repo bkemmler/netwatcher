@@ -9,6 +9,7 @@ import socket
 import ssl
 import subprocess
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -247,11 +248,14 @@ def run_nmap_profile(ip: str, profile: str) -> DetailResult | None:
 
 
 def run_profile_scan(profile: str, ip: str | None = None,
-                     db_path: str | None = None) -> dict[str, Any]:
-    """Run a profile for one IP or all known devices and record its history."""
+                     db_path: str | None = None,
+                     stop_before: Callable[[int, int, str], bool] | None = None) -> dict[str, Any]:
+    """Run a profile for one IP or all known devices and record its history.
+
+    stop_before(done, total, ip) is called before each device; True ends the scan there."""
     if profile not in SCAN_PROFILES:
         raise ValueError(f"Unbekanntes Scan-Profil: {profile}")
-    devices = db.all_devices(db_path)
+    devices = [d for d in db.all_devices(db_path) if d.get("ip_last")]
     if ip:
         devices = [d for d in devices if d.get("ip_last") == ip]
 
@@ -259,9 +263,9 @@ def run_profile_scan(profile: str, ip: str | None = None,
     updated = 0
     now = now_iso()
     for device in devices:
-        target = device.get("ip_last")
-        if not target:
-            continue
+        target = device["ip_last"]
+        if stop_before and stop_before(scanned, len(devices), target):
+            break
         scanned += 1
         result = run_nmap_profile(target, profile)
         if result is None:
@@ -629,7 +633,9 @@ def run_scan(db_path: str | None = None) -> dict[str, Any]:
     return result
 
 
-def run_detail_scan_for_all(db_path: str | None = None) -> dict[str, Any]:
+def run_detail_scan_for_all(db_path: str | None = None,
+                            stop_before: Callable[[int, int, str], bool] | None = None) -> dict[str, Any]:
+    """Detail scan of all devices that are due; stop_before as in run_profile_scan."""
     cfg = db.get_config(db_path)
     enabled = cfg.get("detail_interval_enabled", "1") == "1"
     if not enabled:
@@ -646,9 +652,10 @@ def run_detail_scan_for_all(db_path: str | None = None) -> dict[str, Any]:
     now = now_iso()
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=abs(hours))).isoformat(timespec="seconds")
 
-    devices = db.all_devices(db_path)
+    devices = [d for d in db.all_devices(db_path)
+               if d.get("ip_last") and (d.get("last_detail_scan") or "") < cutoff]
 
-    ipv6_map: dict[str, list[str]] = {}
+    ipv6_map:dict[str, list[str]] = {}
     if ipv6_enabled:
         ipv6_map = _discover_ipv6_neighbors()
 
@@ -659,13 +666,9 @@ def run_detail_scan_for_all(db_path: str | None = None) -> dict[str, Any]:
     updated = 0
     scanned = 0
     for d in devices:
-        ip = d.get("ip_last")
-        if not ip:
-            continue
-
-        last_scan = d.get("last_detail_scan")
-        if last_scan and last_scan >= cutoff:
-            continue
+        ip = d["ip_last"]
+        if stop_before and stop_before(scanned, len(devices), ip):
+            break
         scanned += 1
 
         nmap_result = run_nmap_detail(ip)

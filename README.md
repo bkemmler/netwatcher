@@ -1,4 +1,4 @@
-# Netwatcher (v1.13.0)
+# Netwatcher (v1.14.0)
 
 Network device scanner for Proxmox LXC (Debian 13 / Trixie).
 Scans the local network every 5 minutes for new devices (`arp-scan`),
@@ -163,16 +163,16 @@ opnsense/arpwatch/cleanup run as the `netwatcher` user. Timers use
 
 - **Web UI**: `https://<lxc-ip>:5001/` (uikit, see below). Accept the self-signed certificate once in the browser.
 - Login with a user created by `add-user` or in *Configuration*; "Log out" in the toolbar
-- Language: the `language` config is the start language (also used for Gotify/MQTT notifications); the DE/EN switch in the UI changes it for the logged-in user only, until the service restarts. Limit: only the entry "All" in the tag filter stays in the start language
-- Several users at once: search, filters, sort, columns, open tab and device detail are kept per user (not saved; reset to the defaults when the service restarts). Saving reloads the device table and shows the toast only for the user who clicked; the stat tiles update for everybody, other users see new rows on their next click or filter. A device another user has open in the detail view shows the old values until it is opened again
-- Devices: search (incl. CIDR like `10.0.0.0/24`)/filter/sort, show/hide columns, edit one device in the detail view (name/known/notes/tags)
+- Language: the `language` config is the start language (also used for Gotify/MQTT notifications); the DE/EN switch in the UI changes it for the logged-in user only and is remembered. Limit: only the entry "All" in the tag filter stays in the start language
+- Several users at once: search, filters, sort, columns, open tab and device detail are kept per user. Column widths, sort order, hidden columns and language survive a restart (`ui-view.json` next to the DB); search, filters and the open device do not. *View → Reset view* restores the default columns, widths and sort order, the language stays. Saving reloads the device table and shows the toast only for the user who clicked; the stat tiles update for everybody, other users see new rows on their next click or filter. A device another user has open in the detail view shows the old values until it is opened again
+- Devices: search (incl. CIDR like `10.0.0.0/24`)/filter/sort, show/hide columns. Name, notes and "Known" can be edited directly in the list and are saved at once; tags are edited in the detail view. A click on the IPv4 address or a double-click on the row opens the detail view
 - Stat tiles act as single-select filters (All / Known / Unknown / Offline / New 24h / Duplicate IPs); Offline uses the configured `offline_threshold_hours`. Colours: Known green, Unknown yellow, New blue, Offline red and Duplicate IPs yellow only while their count is above 0, All neutral
 - Tags: free grouping (`iot`, `guest`, `infra`, …) with filter dropdown
 - Device detail: timeline chart (last 50 events), OS/services/HTTP/TLS/UPnP/SMB, OPNsense + external data, history
-- Export: "Export CSV" / "Export JSON" next to the filters save all devices of the current filter in the current sort order (`netwatcher-devices.csv`/`.json`)
+- Export: "Export CSV" / "Export JSON" next to the filters save all devices of the current filter in the current sort order (`netwatcher-devices.csv`/`.json`). In the CSV, values starting with `=`, `+`, `-` or `@` get a leading `'` so that spreadsheets do not run them as formulas; the JSON is unchanged
 - Configuration: IP ranges (comma-separated for VLANs), interface, scan interval, detail scan interval, offline threshold, port-change alerts, Gotify, OPNsense (URL/key/secret + interval in hours), MQTT, REST API token, history retention (days), date format (auto from language), timezone
 - Secrets (API/token/password fields) are masked in the UI: empty = keep existing value
-- "Scan now" / "Detail scan" buttons trigger manual scans (POST)
+- "Scan now" / "Detail scan" / profile scan buttons start a manual scan. A line below the toolbar shows progress, result or error to all users. One UI scan at a time; device scans can be cancelled (takes effect after the current device), the ARP scan cannot. Timer scans are independent and not shown there. UI scans run inside `netwatcher-ui.service`: restarting it aborts a running one
 - Scan profiles: Quick (top 20 ports), Detail (OS + services) and Full (all TCP ports) via device list
 - OPNsense Dnsmasq integration: read static DHCP hosts and active leases via API, merge IPv4/IPv6 and match by MAC (throttled, `--force` bypasses)
 - arpwatch: local file (default `/var/lib/arpwatch/arp.dat`, per-interface e.g. `eth0.dat` possible) merged by MAC
@@ -189,12 +189,12 @@ configuration (incl. creating login users), the device export, the REST API and 
 (uikit `route` and `download`). Flask and gunicorn are gone since v1.11.0.
 
 **Prerequisite:** clone uikit into `.uikit` in the project folder (not committed, listed in
-`.gitignore`; do not modify it). Tested with commit `f8aaf29` (needs at least this one: tile
-colours and per-user language):
+`.gitignore`; do not modify it). Tested with commit `0aa22df` (older ones lack
+scan progress, cell editing or the saved view):
 
 ```sh
 git clone https://github.com/bkemmler/uikit.git .uikit
-git -C .uikit checkout f8aaf29
+git -C .uikit checkout 0aa22df
 ```
 
 Clone it before copying the project to the server; `install.sh` copies `.uikit` along.

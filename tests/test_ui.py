@@ -1,12 +1,16 @@
 """uikit front end: rows provider, login users, handlers."""
 from __future__ import annotations
 
+import csv
+import io
 import json
 import stat
+import threading
+import time
 
 import pytest
 
-from netwatcher import __version__, db
+from netwatcher import __version__, db, scanner
 from netwatcher.ui import app as ui
 
 
@@ -189,7 +193,7 @@ def test_handlers(vendors):
     assert tok in toasts[-1][0]
 
     h["lang.en"]({})
-    assert app.get("me.lang") == "en" and app.get("me.det.info")[0]["key"] == "IP (last)"
+    assert app.get("me.view.lang") == "en" and app.get("me.det.info")[0]["key"] == "IP (last)"
     assert app.lang == "de"  # uikit switches only the caller's language
     assert app.get("dev.tag_options")[0]["label"] == "Alle"  # shared list stays in the start language
 
@@ -205,7 +209,7 @@ def test_handlers(vendors):
 
     # G2: a second user starts from the defaults and does not see admin's view
     app._local.user = "eve"
-    assert app.get("me.lang") == "de" and app.get("me.det.id") is None and app.get("me.dev.vendor") == ""
+    assert app.get("me.view.lang") == "de" and app.get("me.det.id") is None and app.get("me.dev.vendor") == ""
     assert app._rows["devices"](0, 10, None)[0] == 4
     h["dev.stat_offline"]({})
     h["dev.open"]({"row_key": 1})
@@ -215,6 +219,150 @@ def test_handlers(vendors):
     assert app._rows["devices"](0, 10, None)[0] == 2
     assert "me" not in app.state or app.state["me"]["dev"]["vendor"] == ""  # shared defaults untouched
     app._local.user = None
+
+
+@pytest.fixture()
+def admin_app(vendors):
+    """App with user admin as the caller of all handlers; app.toasts collects the notifications."""
+    ui.add_user(vendors, "admin", "a" * 12)
+    app = ui.build_app(vendors, host="127.0.0.1", port=0)
+    app.toasts = []
+    app.notify = lambda text, level="info", timeout=None: app.toasts.append((text, level))
+    app._local.user = "admin"
+    yield app
+    app.close()
+
+
+@needs_uikit
+def test_edit_single_cell_keeps_the_other_fields(vendors, admin_app):
+    db.update_device_meta(2, "Printer", "2nd floor", 1, vendors)
+    edit = admin_app._handlers["dev.edit"]
+
+    def meta():
+        d = db.get_device(2, vendors)
+        return d["name"], d["notes"], d["known"]
+
+    admin_app._handlers["dev.open"]({"row_key": 2})
+    admin_app.set("me.det.notes", "typed, not saved")
+    edit({"row_key": 2, "key": "name", "value": "Laser"})
+    assert meta() == ("Laser", "2nd floor", 1)
+    assert admin_app.get("me.det.name") == "Laser" and admin_app.get("me.det.title").endswith("Laser")
+    assert admin_app.get("me.det.notes") == "typed, not saved"
+    edit({"row_key": 2, "key": "known", "value": False})
+    assert meta() == ("Laser", "2nd floor", 0) and admin_app.get("dev.stats.known") == 0
+    edit({"row_key": 2, "key": "notes", "value": ""})
+    assert meta() == ("Laser", None, 0)
+    for bad in ({"key": "mac", "value": "x"}, {"key": "known", "value": "yes"}, {"key": "name", "value": 5}):
+        edit({"row_key": 2, **bad})
+    assert meta() == ("Laser", None, 0) and not admin_app.toasts
+    edit({"row_key": 999, "key": "name", "value": "x"})
+    assert admin_app.toasts[-1][1] == "warning"
+
+
+def _until(cond):
+    end = time.monotonic() + 5
+    while not cond():
+        assert time.monotonic() < end, "timeout"
+        time.sleep(0.01)
+
+
+@needs_uikit
+def test_scan_run_progress_second_start_and_cancel(vendors, admin_app, monkeypatch):
+    app, h = admin_app, admin_app._handlers
+    entered, go = threading.Event(), threading.Event()
+    scanned = []
+
+    def nmap(ip, profile):
+        scanned.append(ip)
+        entered.set()
+        assert go.wait(5)
+        return scanner.DetailResult(None, None, None)
+
+    monkeypatch.setattr(scanner, "run_nmap_profile", nmap)
+    h["scan.profile"]({})
+    assert entered.wait(5)
+    _until(lambda: app.get("scan.status") == "1 / 4 · 10.0.0.1")
+    assert app.get("scan.running") and app.get("scan.msg") == "dev_running" and app.get("scan.percent") == 0
+    h["scan.arp"]({})
+    assert app.toasts[-1] == ("Es läuft schon ein Scan", "warning")
+    h["scan.cancel"]({})
+    assert app.get("scan.phase") == "cancelling"
+    go.set()
+    _until(lambda: not app.get("scan.running"))
+    assert scanned == ["10.0.0.1"] and app.get("scan.msg") == "cancelled" and app.get("scan.updated") == 1
+
+    h["scan.profile"]({})
+    _until(lambda: app.get("scan.phase") == "done")
+    assert app.get("scan.msg") == "dev_done" and app.get("scan.scanned") == 4
+
+
+@needs_uikit
+def test_scan_run_results(vendors, admin_app, monkeypatch):
+    app, h = admin_app, admin_app._handlers
+
+    def run(event):
+        h[event]({})
+        _until(lambda: not app.get("scan.running"))
+        return app.get("scan.msg"), app.get("scan.error")
+
+    def arp(rng, interface=None):
+        if rng == "10.9.0.0/24":
+            raise RuntimeError("no such net")
+        return "10.0.0.5\taa:bb:cc:dd:ee:05\tDelta\n"
+
+    monkeypatch.setattr(scanner, "run_arp_scan", arp)
+    db.set_config("scan_range", "10.9.0.0/24", vendors)
+    assert run("scan.arp") == ("failed", "no such net") and app.get("scan.phase") == "failed"
+    db.set_config("scan_range", "10.0.0.0/24, 10.9.0.0/24", vendors)
+    db.set_config("notify_on_new", "0", vendors)
+    assert run("scan.arp") == ("arp_done", "10.9.0.0/24: no such net")
+    assert (app.get("scan.total"), app.get("scan.new"), app.get("dev.stats.all")) == (1, 1, 5)  # list refreshed
+
+    db.set_config("detail_interval_enabled", "0", vendors)
+    assert run("scan.detail") == ("disabled", "")
+    db.set_config("detail_interval_enabled", "1", vendors)
+    for key in ("dns", "mdns", "ipv6", "http_tls", "upnp", "smb"):
+        db.set_config(f"detail_{key}_enabled", "0", vendors)
+    monkeypatch.setattr(scanner, "run_nmap_detail", lambda ip: None)
+    assert run("scan.detail") == ("dev_done", "") and app.get("scan.scanned") == 5
+    assert run("scan.detail") == ("none_due", "")  # all scanned within the interval
+
+
+@needs_uikit
+def test_view_survives_restart_and_reset(vendors, admin_app):
+    app = admin_app
+    app._handlers["lang.en"]({})
+    app.update({"me.view.devices": {"widths": {"mac": 222}, "sort": {"key": "mac", "dir": "asc"}},
+                "me.view.cols.notes": True, "me.dev.search": "secret search"})
+    app.close()
+    text = (ui.users_path(vendors).parent / "ui-view.json").read_text()
+    assert "secret search" not in text
+
+    app = ui.build_app(vendors, host="127.0.0.1", port=0)
+    langs = []
+    app.set_lang = langs.append
+    app._local.user = "admin"
+    assert app.get("me.view.devices.widths") == {"mac": 222} and app.get("me.view.cols.notes") is True
+    app._handlers["uikit.connect"]({"user": "admin"})
+    app._handlers["uikit.connect"]({"user": "admin"})  # second window: already switched
+    assert langs == ["en"]
+    app.set("me.dev.sort", {"key": "mac", "dir": "asc"})
+    app._handlers["view.reset"]({})
+    assert app.get("me.view.devices") == {} and app.get("me.view.cols.notes") is False
+    assert app.get("me.dev.sort") is None and app.get("me.view.lang") == "en"  # the language stays
+    app._local.user = "eve"
+    app._handlers["uikit.connect"]({"user": "eve"})
+    assert app.get("me.view.lang") == "de" and langs == ["en"]
+    app.close()
+
+
+def test_csv_export_disarms_formulas(vendors):
+    db.update_device_meta(1, "=HYPERLINK(1)", "@x", 0, vendors)
+    data, _, _ = ui.export_devices(vendors, {"vendor": "Alpha"}, None, "csv")
+    row = next(csv.DictReader(io.StringIO(data)))
+    assert (row["name"], row["notes"], row["mac"]) == ("'=HYPERLINK(1)", "'@x", "aa:bb:cc:dd:ee:01")
+    data, _, _ = ui.export_devices(vendors, {"vendor": "Alpha"}, None, "json")
+    assert json.loads(data)[0]["name"] == "=HYPERLINK(1)"
 
 
 @needs_uikit

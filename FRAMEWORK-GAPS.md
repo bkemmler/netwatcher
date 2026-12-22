@@ -1,19 +1,23 @@
 # Framework gaps (uikit) found by NetWatcher
 
-uikit commit used: `f8aaf29` (gaps first reported against `29fd311`). Nothing here is rebuilt
+uikit commit used: `0aa22df` (gaps first reported against `29fd311`). Nothing here is rebuilt
 inside NetWatcher; each gap lists the interim workaround.
 
-**Still open: G6, G8, G16.** None blocks anything; all are low or medium.
+**Still open: G6 (several devices at once only), G8, G16.** None blocks anything; all are low.
+
+Used from `0aa22df` since v1.14.0, no gap of ours: `start_run`/`cancel_run` (scan progress and cancel),
+column `edit` with `on_edit` (name, notes, known; the single-row half of G6), column `on_click` (IPv4
+opens the detail), table `view` with `keep` (columns, widths, sort and language survive a restart).
 
 Closed with uikit `me.` (package E1, `da3d3cd`) and used since v1.13.0: G2. Search, filters, sort,
 columns, tab, device detail and the user form live under `me.*` per user; tiles, tag and vendor
-lists and the configuration stay shared. `me.` is not persisted. Accepted: the entry "All" in the
+lists and the configuration stay shared. Only `me.view` is persisted (since v1.14.0). Accepted: the entry "All" in the
 shared tag list stays in the start language, and a detail another user has open is not refreshed
 when someone saves the same device.
 
 Closed upstream in `560d81f` (R3.44) and used since v1.12.0: G17 (`variant` on `stat`; Offline and
 Duplicate IPs through `{dev.tone.*}`, coloured only while > 0). Also used from package E1
-(`da3d3cd`), no gap of ours: per-user `me.` state for the UI language (`me.lang`), because
+(`da3d3cd`), no gap of ours: per-user `me.` state for the UI language (`me.view.lang`), because
 `set_lang` inside a handler now switches only the caller. Package E1 also sends `notify` and
 `refresh_rows` inside a handler to the caller only; accepted (see README).
 
@@ -44,7 +48,7 @@ native program ignores both, which does not matter for this web pilot.
 | G3 | ~~TLS for the uikit server~~ | Passwords and data on the LAN | closed | Used: `tls=` with the certificate next to the DB. |
 | G4 | ~~Column chooser for tables~~ | Device list | closed | Used. |
 | G5 | ~~Cell colour / badges per cell~~ | Device list status and tags | closed | Used. |
-| G6 | Inline editing of several rows (bulk edit) | Device list: mark several devices known, set tags | low | Edit one device at a time in the detail view. |
+| G6 | Changing several rows at once: select multiple rows and hand their keys to one event (editing a single cell is solved, used since v1.14.0) | Device list: mark several devices known, set a tag on all of them | low | One device at a time: name, notes and known directly in the list, tags in the detail view. |
 | G7 | ~~File download / export from an event (handler returns bytes + file name + MIME type, browser saves it)~~ | Device export CSV/JSON of the current filter | closed | Used since v1.11.0: buttons "Export CSV"/"Export JSON" in the filter row call `app.download`. |
 | G8 | Deep link to a view/record (URL per device) | Bookmarks to a device; links from Gotify/MQTT messages (none today) | low | None: the old Flask detail URLs `/devices/<id>` are gone; open the device from the list. |
 | G9 | ~~Step line and custom Y-axis labels in `chart`~~ | Device history | closed | Used. |
