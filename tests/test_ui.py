@@ -259,6 +259,45 @@ def test_edit_single_cell_keeps_the_other_fields(vendors, admin_app):
     assert admin_app.toasts[-1][1] == "warning"
 
 
+@needs_uikit
+def test_device_link(admin_app):
+    app, h = admin_app, admin_app._handlers
+    links = []
+    app.link = lambda **params: links.append(params)
+
+    h["uikit.link"]({"device": "2"})
+    assert (app.get("me.ui.tab"), app.get("me.det.id")) == (2, 2) and not links
+    h["uikit.link"]({})  # Back to the plain address
+    assert app.get("me.ui.tab") == 0 and not links
+    for bad in ("999", "x", "", "9" * 30):  # anybody can type an address
+        app.set("me.ui.tab", 2)
+        h["uikit.link"]({"device": bad})
+        assert app.get("me.ui.tab") == 0 and links.pop() == {} and app.toasts.pop()[1] == "warning"
+    app.set("me.ui.tab", 3)
+    h["uikit.link"]({})
+    assert app.get("me.ui.tab") == 3  # the plain address belongs to every other tab
+
+    h["dev.open"]({"row_key": 3})
+    h["det.back"]({})
+    app.set("me.ui.tab", 2)
+    h["ui.tab"]({"value": 2})
+    app.set("me.ui.tab", 1)
+    h["ui.tab"]({"value": 1})
+    h["mf.open"]({"row_key": "Beta"})
+    assert links == [{"device": "3"}, {}, {"device": "3"}, {}, {}]
+
+
+@needs_uikit
+def test_ui_url_needs_http(vendors, admin_app):
+    save = admin_app._handlers["cfg.save"]
+    admin_app.set("cfg.ui_url", "watcher.lan:5001")
+    save({})
+    assert admin_app.toasts[-1][1] == "error" and db.get_config(vendors)["ui_url"] == ""
+    admin_app.set("cfg.ui_url", " https://watcher.lan:5001 ")
+    save({})
+    assert admin_app.toasts[-1][1] == "success" and db.get_config(vendors)["ui_url"].strip() == "https://watcher.lan:5001"
+
+
 def _until(cond):
     end = time.monotonic() + 5
     while not cond():

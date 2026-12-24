@@ -1,4 +1,4 @@
-# Netwatcher (v1.14.0)
+# Netwatcher (v1.15.0)
 
 Netzwerk-Geräte-Scanner für den Einsatz in einem Proxmox-LXC (Debian 13 / Trixie).
 Scanned alle 5 Minuten das lokale Netzwerk nach neuen Geräten (`arp-scan`),
@@ -162,6 +162,7 @@ Timer nutzen `RandomizedDelaySec` gegen Boot-Kollisionen.
 - Mehrere Nutzer gleichzeitig: Suche, Filter, Sortierung, Spalten, offener Tab und Geräte-Detail gelten je Nutzer. Spaltenbreiten, Sortierung, ausgeblendete Spalten und Sprache überstehen einen Neustart (`ui-view.json` neben der DB); Suche, Filter und geöffnetes Gerät nicht. *Ansicht → Ansicht zurücksetzen* stellt Spalten, Breiten und Sortierung auf Standard, die Sprache bleibt. Speichern lädt die Gerätetabelle und zeigt die Meldung nur beim Auslöser; die Kacheln aktualisieren sich bei allen, neue Zeilen sehen andere beim nächsten Klick oder Filter. Hat ein anderer Nutzer dasselbe Gerät im Detail offen, sieht er die alten Werte bis zum erneuten Öffnen
 - Kachelfarben: Bekannt grün, Unbekannt gelb, Neu blau, Offline rot und Doppelte IPs gelb nur bei Anzahl > 0, Alle neutral
 - Geräte: Suche (inkl. CIDR wie `10.0.0.0/24`)/Filtern/Sortieren, Spalten ein-/ausblenden. Name, Notizen und „Bekannt“ direkt in der Liste ändern (sofort gespeichert), Tags in der Detailansicht. Klick auf die IPv4-Adresse oder Doppelklick auf die Zeile öffnet das Detail
+- Link auf ein Gerät: Ein geöffnetes Gerät hat eine eigene Adresse (`https://<lxc-ip>:5001/?device=12`, die Zahl ist die Geräte-ID). Sie taugt als Lesezeichen oder zum Weitergeben, Zurück/Vor im Browser funktionieren, und sie bleibt über die Login-Seite erhalten. Eine unbekannte ID öffnet die Geräteliste
 - Statistik-Kacheln als Single-Select-Filter (Alle / Bekannt / Unbekannt / Offline / Neu 24h / Doppelte IPs); Offline nutzt `offline_threshold_hours`
 - Tags: freie Gruppierung (`iot`, `gast`, `infra`, …) mit Filter-Dropdown
 - Gerätedetail: Timeline-Chart (letzte 50 Events), OS/Dienste/HTTP/TLS/UPnP/SMB, OPNsense- + externe Daten, Verlauf
@@ -181,7 +182,7 @@ Timer nutzen `RandomizedDelaySec` gegen Boot-Kollisionen.
 
 Oberfläche auf Basis von [uikit](https://github.com/bkemmler/uikit) als eigener Prozess
 (`python -m netwatcher ui`, Dienst `netwatcher-ui.service`, Port `ui_bind_port` = 5001). Voraussetzung:
-uikit nach `.uikit` klonen (getestet mit Commit `0aa22df`, älteren fehlen Scan-Fortschritt, Bearbeiten in der Liste oder die gemerkte Ansicht; nicht committen, nichts darin ändern).
+uikit nach `.uikit` klonen (getestet mit Commit `8bf1c89` (0.21.0), älteren fehlen Links auf Geräte und das Tab-Symbol; nicht committen, nichts darin ändern).
 Login über uikit, Benutzer in `ui-users.json` neben der DB (0600); ohne diese Datei startet die UI
 nicht. HTTPS, wenn `ui.crt`/`ui.key` neben der DB liegen (`install.sh` erzeugt ein selbstsigniertes
 Paar). Alte Flask-Logins (bcrypt) werden nicht übernommen, neu anlegen:
@@ -245,7 +246,9 @@ Siehe `netwatcher/db.py` (`SCHEMA_VERSION = 8`, SQLite WAL-Modus). Die Tabellen:
 In der Web-UI unter *Konfiguration*:
 - `Gotify Server URL` (z.B. `https://gotify.example.com`)
 - `App Token` (Gotify-App-Token, nicht Client-Token! Leer = behalten)
-- "Test-Nachricht senden" prüft die Verbindung
+- `Adresse dieser Oberfläche` (z.B. `https://watcher.lan:5001`, muss mit `http://` oder `https://` beginnen): Meldungen
+  enthalten dann einen Link auf das Gerät, Antippen der Benachrichtigung öffnet es. Leer = Meldungen ohne Link
+- "Test-Nachricht senden" prüft die Verbindung; sie nutzt die gespeicherten Werte und enthält die Adresse, also vorher speichern
 
 Drei Alert-Typen (je einzeln schaltbar): neue Geräte, Geräte länger offline als
 `offline_threshold_hours`, sowie neu erkannte offene Ports. Nachrichten in der

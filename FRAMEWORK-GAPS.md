@@ -1,9 +1,14 @@
 # Framework gaps (uikit) found by NetWatcher
 
-uikit commit used: `0aa22df` (gaps first reported against `29fd311`). Nothing here is rebuilt
+uikit commit used: `8bf1c89`, 0.21.0 (gaps first reported against `29fd311`). Nothing here is rebuilt
 inside NetWatcher; each gap lists the interim workaround.
 
-**Still open: G6 (several devices at once only), G8, G16.** None blocks anything; all are low.
+**Still open: G6 (several devices at once only), G16, G18.** None blocks anything; all are low.
+
+Closed upstream and used from `8bf1c89` since v1.15.0: G8 (`app.link(device=…)` and the event
+`uikit.link`, also behind the links in Gotify messages). Also used, no gap of ours: `App(icon=…)` for
+the browser tab and `label` on tables and the chart. The login page has no icon link, so browsers log a
+blocked `/favicon.ico` (CSP) there; cosmetic.
 
 Used from `0aa22df` since v1.14.0, no gap of ours: `start_run`/`cancel_run` (scan progress and cancel),
 column `edit` with `on_edit` (name, notes, known; the single-row half of G6), column `on_click` (IPv4
@@ -50,7 +55,7 @@ native program ignores both, which does not matter for this web pilot.
 | G5 | ~~Cell colour / badges per cell~~ | Device list status and tags | closed | Used. |
 | G6 | Changing several rows at once: select multiple rows and hand their keys to one event (editing a single cell is solved, used since v1.14.0) | Device list: mark several devices known, set a tag on all of them | low | One device at a time: name, notes and known directly in the list, tags in the detail view. |
 | G7 | ~~File download / export from an event (handler returns bytes + file name + MIME type, browser saves it)~~ | Device export CSV/JSON of the current filter | closed | Used since v1.11.0: buttons "Export CSV"/"Export JSON" in the filter row call `app.download`. |
-| G8 | Deep link to a view/record (URL per device) | Bookmarks to a device; links from Gotify/MQTT messages (none today) | low | None: the old Flask detail URLs `/devices/<id>` are gone; open the device from the list. |
+| G8 | ~~Deep link to a view/record (URL per device)~~ | Bookmarks to a device; links from Gotify messages | closed | Used since v1.15.0: `/?device=<id>`. |
 | G9 | ~~Step line and custom Y-axis labels in `chart`~~ | Device history | closed | Used. |
 | G10 | ~~Autocomplete input~~ | Vendor filter | closed | Used. |
 | G11 | ~~Clickable stat tiles~~ | Device list statistic filters | closed | Used. |
@@ -61,3 +66,4 @@ native program ignores both, which does not matter for this web pilot.
 | G16 | Path placeholders in `route` (e.g. `/api/v1/devices/<id>`, handler gets the value) | REST-style device URLs as the old Flask API had (`/api/v1/devices/<id>`, `/api/v1/history/<id>`) | low | Query parameters: `/api/v1/device?id=N`, `/api/v1/history?device_id=N`. API clients had to change their URLs once. |
 | G17 | ~~Colour for `stat` tiles~~ | Tile colours as in the old UI | closed | Used since v1.12.0, see above. Original request: |
 | | Colour for `stat` tiles: `variant` with the badge values (`neutral`, `primary`, `success`, `warning`, `danger`), a `{path}` allowed so the application decides (e.g. red only while the count is > 0). Border and number in that colour; an `active` tile gets a light background tint of its own colour instead of the fixed primary border. | Device statistic tiles as in the old UI: Known green, Unknown yellow, Offline red and Duplicate IPs yellow (both only when > 0), New blue (primary, uikit has no info colour), All neutral | low | Tiles stay grey; only the active one is marked. No own CSS. |
+| G18 | Bug, not a missing feature: `inner(ctl)` in `web/uikit.js` sometimes throws `TypeError: can't access property "querySelector", ctl.shadowRoot is null`. Seen in the Firefox console with uikit `0aa22df` (v1.14.0), not in the test runs with `8bf1c89`, where the code is still the same. Cause not proven; probably the component is not upgraded yet or already removed when `inner` runs. Callers: `linkError` and the `suggestions` field | Clean console; per the code only the screen reader attributes of the field concerned (error text, suggestion list) are missing then | low | None needed, input and saving work. |

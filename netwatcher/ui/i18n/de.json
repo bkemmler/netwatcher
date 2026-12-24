@@ -129,6 +129,7 @@
   "cfg.gotify": "Benachrichtigung (Gotify)",
   "cfg.gotify_url": "Gotify Server URL",
   "cfg.gotify_token": "App Token",
+  "cfg.ui_url": "Adresse dieser Oberfläche (für Links in Meldungen)",
   "cfg.offline_threshold_hours": "Offline-Schwelle (Stunden)",
   "cfg.notify_on_new": "Benachrichtigung bei neuen Geräten senden",
   "cfg.notify_on_offline": "Benachrichtigung wenn Gerät offline ist",

@@ -39,6 +39,7 @@ DEFAULT_CONFIG = {
     "mqtt_client_id": "netwatcher",
     "gotify_url": "",
     "gotify_token": "",
+    "ui_url": "",  # address of the web UI for links in notifications
     "ui_bind_host": "0.0.0.0",
     "ui_bind_port": "5001",
     "oui_refresh_days": "30",

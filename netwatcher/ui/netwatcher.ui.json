@@ -68,6 +68,7 @@
         "id": "main_tabs",
         "grow": 1,
         "value": "{me.ui.tab}",
+        "on_change": "ui.tab",
         "children": [
           {
             "type": "tab",
@@ -128,6 +129,7 @@
               {
                 "type": "table",
                 "id": "devices",
+                "label": "@tab.devices",
                 "grow": 1,
                 "paged": true,
                 "selected": "{me.dev.selected}",
@@ -171,6 +173,7 @@
               {
                 "type": "table",
                 "id": "manufacturers",
+                "label": "@tab.manufacturers",
                 "grow": 1,
                 "paged": true,
                 "row_key": "vendor",
@@ -215,7 +218,7 @@
                         "gap": "s",
                         "children": [
                           { "type": "text", "text": "@det.device", "style": "subheading" },
-                          { "type": "table", "id": "det_info", "rows": "{me.det.info}", "columns": [
+                          { "type": "table", "id": "det_info", "label": "@det.device","rows": "{me.det.info}", "columns": [
                             { "key": "key", "title": "@det.field", "width": 180 },
                             { "key": "value", "title": "@det.value" }
                           ] }
@@ -246,14 +249,14 @@
                   },
                   { "type": "text", "text": "@det.facts", "style": "subheading" },
                   { "type": "text", "text": "@det.no_data", "style": "muted", "visible": "{!me.det.facts}" },
-                  { "type": "table", "id": "det_facts", "rows": "{me.det.facts}", "visible": "{me.det.facts}", "columns": [
+                  { "type": "table", "id": "det_facts", "label": "@det.facts","rows": "{me.det.facts}", "visible": "{me.det.facts}", "columns": [
                     { "key": "section", "title": "@det.section", "width": 180 },
                     { "key": "key", "title": "@det.field", "width": 200 },
                     { "key": "value", "title": "@det.value" }
                   ] },
                   { "type": "text", "text": "@det.services", "style": "subheading" },
                   { "type": "text", "text": "@det.no_data", "style": "muted", "visible": "{!me.det.services}" },
-                  { "type": "table", "id": "det_services", "rows": "{me.det.services}", "visible": "{me.det.services}", "columns": [
+                  { "type": "table", "id": "det_services", "label": "@det.services","rows": "{me.det.services}", "visible": "{me.det.services}", "columns": [
                     { "key": "port", "title": "@det.port", "width": 90, "align": "end" },
                     { "key": "proto", "title": "@det.proto", "width": 90 },
                     { "key": "service", "title": "@det.service" },
@@ -261,10 +264,10 @@
                     { "key": "version", "title": "@det.version" }
                   ] },
                   { "type": "text", "text": "@det.history", "style": "subheading" },
-                  { "type": "chart", "id": "det_chart", "kind": "line", "stepped": true, "data": "{me.det.chart}", "x": "ts", "visible": "{me.det.chart}",
+                  { "type": "chart", "id": "det_chart", "label": "@det.events","kind": "line", "stepped": true, "data": "{me.det.chart}", "x": "ts", "visible": "{me.det.chart}",
                     "y": [ { "key": "level", "label": "@det.events" } ],
                     "y_labels": { "0": "@det.offline", "1": "ARP", "2": "Detail" } },
-                  { "type": "table", "id": "det_history", "rows": "{me.det.history}", "columns": [
+                  { "type": "table", "id": "det_history", "label": "@det.history","rows": "{me.det.history}", "columns": [
                     { "key": "ts", "title": "@det.time", "width": 160 },
                     { "key": "type", "title": "@det.type", "width": 160 },
                     { "key": "ip", "title": "IP" }
@@ -352,6 +355,7 @@
                   { "type": "grid", "columns": 3, "gap": "m", "children": [
                     { "type": "input", "id": "cfg_gotify_url", "label": "@cfg.gotify_url", "value": "{cfg.gotify_url}" },
                     { "type": "input", "id": "cfg_gotify_token", "label": "@cfg.gotify_token", "secret": true, "kind": "password", "placeholder": "@cfg.keep" },
+                    { "type": "input", "id": "cfg_ui_url", "label": "@cfg.ui_url", "placeholder": "https://watcher.lan:5001", "value": "{cfg.ui_url}" },
                     { "type": "input", "id": "cfg_offline_threshold_hours", "label": "@cfg.offline_threshold_hours", "value": "{cfg.offline_threshold_hours}" },
                     { "type": "checkbox", "label": "@cfg.notify_on_new", "value": "{cfg.notify_on_new}" },
                     { "type": "checkbox", "label": "@cfg.notify_on_offline", "value": "{cfg.notify_on_offline}" },

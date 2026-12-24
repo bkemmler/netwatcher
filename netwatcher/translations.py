@@ -191,6 +191,7 @@ TRANSLATIONS = {
         "Test-Nachricht verschickt": "Test message sent",
         "Test-Nachricht fehlgeschlagen (URL/Token prüfen)": "Test message failed (check URL/token)",
         "Konfiguration gespeichert": "Configuration saved",
+        "Nicht gespeichert: Die Adresse dieser Oberfläche muss mit http:// oder https:// beginnen": "Not saved: the address of this UI must start with http:// or https://",
         "Neue Oberfläche": "New UI",
         "Neue Oberfläche läuft nicht (python -m netwatcher ui)": "New UI is not running (python -m netwatcher ui)",
         "Benutzername und Passwort erforderlich": "Username and password required",

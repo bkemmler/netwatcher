@@ -35,24 +35,33 @@ def is_configured(db_path: str | None = None) -> bool:
     return bool(url and token)
 
 
+def ui_link(db_path: str | None = None, device_id: int | None = None) -> str:
+    """Address of the web UI, or of one device in it; "" if ui_url is not set."""
+    base = db.get_config(db_path).get("ui_url", "").strip().rstrip("/")
+    if not base:
+        return ""
+    return f"{base}/" if device_id is None else f"{base}/?device={device_id}"
+
+
 def send(
     title: str,
     message: str,
     priority: int = 4,
     db_path: str | None = None,
+    url: str = "",
 ) -> bool:
-    """Send a message to Gotify. Returns True on success."""
-    url, token = _gotify_settings(db_path)
-    if not url or not token:
+    """Send a message to Gotify; url opens on a tap and is the last line. Returns True on success."""
+    server, token = _gotify_settings(db_path)
+    if not server or not token:
         log.info("gotify not configured - skipping notification: %s", title)
         return False
-    endpoint = f"{url}/message?token={token}"
+    endpoint = f"{server}/message?token={token}"
+    body: dict[str, Any] = {"title": title, "message": message, "priority": priority}
+    if url:
+        body["message"] = f"{message.rstrip()}\n\n{url}"
+        body["extras"] = {"client::notification": {"click": {"url": url}}}  # Gotify takes extras only as JSON
     try:
-        resp = requests.post(
-            endpoint,
-            data={"title": title, "message": message, "priority": priority},
-            timeout=10,
-        )
+        resp = requests.post(endpoint, json=body, timeout=10)
         resp.raise_for_status()
         return True
     except Exception as exc:
@@ -80,6 +89,7 @@ def notify_new_device(
         message=msg,
         priority=5,
         db_path=db_path,
+        url=ui_link(db_path, device_id),
     )
 
 
@@ -106,6 +116,7 @@ def notify_offline_device(
         message=msg,
         priority=6,
         db_path=db_path,
+        url=ui_link(db_path, device_id),
     )
 
 
@@ -129,4 +140,5 @@ def notify_port_change(
         message=msg,
         priority=7,
         db_path=db_path,
+        url=ui_link(db_path, device_id),
     )

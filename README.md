@@ -1,4 +1,4 @@
-# Netwatcher (v1.14.0)
+# Netwatcher (v1.15.0)
 
 Network device scanner for Proxmox LXC (Debian 13 / Trixie).
 Scans the local network every 5 minutes for new devices (`arp-scan`),
@@ -166,6 +166,7 @@ opnsense/arpwatch/cleanup run as the `netwatcher` user. Timers use
 - Language: the `language` config is the start language (also used for Gotify/MQTT notifications); the DE/EN switch in the UI changes it for the logged-in user only and is remembered. Limit: only the entry "All" in the tag filter stays in the start language
 - Several users at once: search, filters, sort, columns, open tab and device detail are kept per user. Column widths, sort order, hidden columns and language survive a restart (`ui-view.json` next to the DB); search, filters and the open device do not. *View → Reset view* restores the default columns, widths and sort order, the language stays. Saving reloads the device table and shows the toast only for the user who clicked; the stat tiles update for everybody, other users see new rows on their next click or filter. A device another user has open in the detail view shows the old values until it is opened again
 - Devices: search (incl. CIDR like `10.0.0.0/24`)/filter/sort, show/hide columns. Name, notes and "Known" can be edited directly in the list and are saved at once; tags are edited in the detail view. A click on the IPv4 address or a double-click on the row opens the detail view
+- Link to a device: an open device has its own address (`https://<lxc-ip>:5001/?device=12`, the number is the device ID). It can be bookmarked or sent to someone, Back/Forward of the browser work, and it survives the login page. An unknown ID opens the device list
 - Stat tiles act as single-select filters (All / Known / Unknown / Offline / New 24h / Duplicate IPs); Offline uses the configured `offline_threshold_hours`. Colours: Known green, Unknown yellow, New blue, Offline red and Duplicate IPs yellow only while their count is above 0, All neutral
 - Tags: free grouping (`iot`, `guest`, `infra`, …) with filter dropdown
 - Device detail: timeline chart (last 50 events), OS/services/HTTP/TLS/UPnP/SMB, OPNsense + external data, history
@@ -189,12 +190,12 @@ configuration (incl. creating login users), the device export, the REST API and 
 (uikit `route` and `download`). Flask and gunicorn are gone since v1.11.0.
 
 **Prerequisite:** clone uikit into `.uikit` in the project folder (not committed, listed in
-`.gitignore`; do not modify it). Tested with commit `0aa22df` (older ones lack
-scan progress, cell editing or the saved view):
+`.gitignore`; do not modify it). Tested with commit `8bf1c89` (0.21.0; older ones lack
+device links and the tab icon):
 
 ```sh
 git clone https://github.com/bkemmler/uikit.git .uikit
-git -C .uikit checkout 0aa22df
+git -C .uikit checkout 8bf1c89
 ```
 
 Clone it before copying the project to the server; `install.sh` copies `.uikit` along.
@@ -233,6 +234,7 @@ typed secrets, so save right after typing them.
 |---|---|---|
 | `ui_bind_host` | `0.0.0.0` | Bind address of the uikit process |
 | `ui_bind_port` | `5001` | Port of the uikit process |
+| `ui_url` | empty | Address of this UI as your devices reach it, for the links in Gotify messages (see [Gotify](#gotify)); editable in *Configuration* |
 
 Files: template `netwatcher/ui/netwatcher.ui.json`, texts `netwatcher/ui/i18n/{de,en}.json`,
 initial state `netwatcher/ui/state.json`, logic `netwatcher/ui/app.py`. Missing framework
@@ -286,7 +288,9 @@ See `netwatcher/db.py` (`SCHEMA_VERSION = 8`, SQLite WAL mode). Tables:
 In the web UI under *Configuration*:
 - `Gotify Server URL` (e.g. `https://gotify.example.com`)
 - `App Token` (Gotify app token, not client token! Left empty = keep existing)
-- "Send test message" checks the connection
+- `Address of this UI` (e.g. `https://watcher.lan:5001`, must start with `http://` or `https://`): messages then
+  contain a link to the device, and tapping the notification opens it. Empty = messages without a link
+- "Send test message" checks the connection; it uses the saved values and contains the address, so save first
 
 Three alert types (each toggleable): new devices, devices offline longer than
 `offline_threshold_hours`, and newly detected open ports. Messages use the

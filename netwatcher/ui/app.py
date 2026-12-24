@@ -41,7 +41,7 @@ TEXT_KEYS = [
     "scan_range", "scan_interface", "scan_interval_seconds", "detail_scan_interval_hours",
     "offline_threshold_hours", "history_retention_days",
     "mqtt_broker", "mqtt_port", "mqtt_username", "mqtt_topic_prefix", "mqtt_discovery_prefix",
-    "mqtt_client_id", "arpwatch_path", "gotify_url",
+    "mqtt_client_id", "arpwatch_path", "gotify_url", "ui_url",
     "date_format", "timezone", "opnsense_url", "opnsense_timeout", "opnsense_interval_hours",
 ]
 BOOL_KEYS = [
@@ -427,6 +427,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
         host=host or cfg.get("ui_bind_host", "0.0.0.0"),
         port=int(port or cfg.get("ui_bind_port", "5001")),
         users=users_path(db_path), tls=tls_files(db_path),  # login option: no access token
+        icon=HERE / "icon.png",
     )
     # column widths, sorting, shown columns and language per user; survives a restart.
     # shortcut: a stored view replaces all of me.view, so a column added to cols later stays hidden
@@ -462,7 +463,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
     def load_detail(device_id: Any) -> bool:
         try:
             det = device_detail(db_path, int(device_id), ui_lang())
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):  # the id may come from the address: any text or size
             det = None
         if det is None:
             app.notify(tr("Gerät nicht gefunden"), "warning")
@@ -501,6 +502,25 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
         if lang in LANGS and lang != shown_lang.get(app.user, app.lang):
             shown_lang[app.user] = lang
             app.set_lang(lang)
+
+    # --- address: /?device=12 while the device tab is open ---
+    @app.on("uikit.link")
+    def link_opened(data):  # address opened, or Back/Forward
+        device_id = (data or {}).get("device")
+        if device_id is not None and load_detail(device_id):
+            app.set("me.ui.tab", 2)
+            return
+        if device_id is not None:
+            app.link()
+        if app.get("me.ui.tab") == 2:
+            app.set("me.ui.tab", 0)
+
+    @app.on("ui.tab")
+    def tab_changed(data):  # only the user's click; app.set does not send it
+        if app.get("me.ui.tab") == 2 and app.get("me.det.id"):
+            app.link(device=str(app.get("me.det.id")))
+        else:
+            app.link()
 
     @app.on("view.reset")
     def view_reset(data):  # columns, widths, sorting; the language stays
@@ -556,6 +576,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
     def dev_open(data):
         if load_detail((data or {}).get("row_key")):
             app.set("me.ui.tab", 2)
+            app.link(device=str(app.get("me.det.id")))
 
     @app.on("dev.edit")
     def dev_edit(data):  # one changed cell; the table shows the old value until the rows are reloaded
@@ -646,6 +667,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
         if vendor is None:
             return
         app.update({"me.dev.search": "", "me.dev.tag": "", "me.dev.filter": "", "me.dev.vendor": vendor, "me.ui.tab": 0})
+        app.link()
         refresh_devices()
 
     @app.rows("manufacturers")
@@ -677,10 +699,15 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
     @app.on("det.back")
     def det_back(data):
         app.set("me.ui.tab", 0)
+        app.link()
 
     # --- config ---
     @app.on("cfg.save")
     def cfg_save(data):
+        ui_url = (app.get("cfg.ui_url") or "").strip()
+        if ui_url and not ui_url.lower().startswith(("http://", "https://")):
+            app.notify(tr("Nicht gespeichert: Die Adresse dieser Oberfläche muss mit http:// oder https:// beginnen"), "error")
+            return
         sec = (data or {}).get("secrets") or {}  # secret input ids are cfg_<key>; empty keeps the stored value
         save_config(db_path, {**(app.get("cfg") or {}),
                               **{k: sec.get(f"cfg_{k}", "") for k in SECRET_KEYS + REMOTE_SECRET_KEYS}})
@@ -700,7 +727,7 @@ def build_app(db_path: str | None = None, host: str | None = None, port: int | N
     def cfg_test_gotify(data):
         from .. import notifications
         ok = notifications.send(title="Netwatcher Test", message="Test-Benachrichtigung – Gotify ist korrekt konfiguriert.",
-                                priority=4, db_path=db_path)
+                                priority=4, db_path=db_path, url=notifications.ui_link(db_path))
         app.notify(tr("Test-Nachricht verschickt") if ok else tr("Test-Nachricht fehlgeschlagen (URL/Token prüfen)"),
                    "success" if ok else "error")
 
